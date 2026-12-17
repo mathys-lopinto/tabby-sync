@@ -174,10 +174,12 @@ class TestMySyncHomeAndConfigs:
         r = client.get("/sync/")
         assert r.status_code == 200
         html = r.content.decode()
-        assert "Sync URL" in html
+        assert "Sync Overview" in html
+        assert "Connection &amp; Token" in html
         assert "laptop" in html
         assert "tabby-star is-active" in html
-        assert "data-inline-rename-open" in html
+        # Default Overview landing should not dump raw YAML until a config is selected.
+        assert 'id="config-yaml"' not in html
         assert "secret-other" not in html
         assert "/sync/admin/users/" not in html
         assert 'data-tabby-palette="tabby"' in html
@@ -299,10 +301,16 @@ class TestMySyncHomeAndConfigs:
         r = client.get("/sync/")
         html = r.content.decode()
         assert html.index(config.name) < html.index(newer.name)
-        assert f"/sync/?config={config.pk}&tab=edit" in html
-        assert f"/sync/?config={config.pk}&tab=diff" in html
+        assert "Sync Overview" in html
         assert "tabby-star is-active" in html
         assert "tabby-star is-inactive" in html
+
+        # Selecting a config opens the full-height config pane with inline rename + tabs.
+        r_cfg = client.get(f"/sync/?config={config.pk}")
+        cfg_html = r_cfg.content.decode()
+        assert "data-inline-rename-open" in cfg_html
+        assert f"/sync/?config={config.pk}&tab=edit" in cfg_html
+        assert f"/sync/?config={config.pk}&tab=diff" in cfg_html
 
         # In-place diff tab inside the workspace.
         r_diff = client.get(f"/sync/?config={config.pk}&tab=diff&compare={newer.pk}")

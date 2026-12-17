@@ -272,6 +272,7 @@ def portal_home(request):
         "self_service_sync_token", None
     )
     configs = list(request.user.configs.order_by("-modified_at"))
+    latest_cfg = configs[0] if configs else None
     active_id = request.user.active_config_id
     # Pin the active config to the top for quick scanning.
     configs.sort(key=lambda c: c.pk != active_id)
@@ -284,11 +285,11 @@ def portal_home(request):
         for cfg in configs
     ]
     by_id = {cfg.pk: cfg for cfg in configs}
+    active_cfg = by_id.get(active_id) if active_id else None
+    total_config_bytes = sum(len((cfg.content or "").encode("utf-8")) for cfg in configs)
 
     selected_raw = request.GET.get("config", "").strip()
     selected_cfg = by_id.get(int(selected_raw)) if selected_raw.isdigit() else None
-    if selected_cfg is None and configs:
-        selected_cfg = configs[0]
 
     can_compare = len(configs) >= 2
     pane_tab = request.GET.get("tab", "view").strip().lower()
@@ -327,6 +328,11 @@ def portal_home(request):
         oidc_linked=bool(request.user.oidc_sub),
         config_rows=config_rows,
         config_count=len(config_rows),
+        total_config_size=format_bytes(total_config_bytes),
+        active_cfg=active_cfg,
+        active_cfg_size=format_size(active_cfg.content) if active_cfg else None,
+        latest_cfg=latest_cfg,
+        first_cfg=active_cfg or (configs[0] if configs else None),
         can_compare=can_compare,
         selected_cfg=selected_cfg,
         selected_is_active=bool(selected_cfg and selected_cfg.pk == active_id),

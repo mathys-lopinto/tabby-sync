@@ -1788,6 +1788,192 @@ html[data-theme="dark"] {
     color: var(--tabby-muted);
 }
 
+.tabby-ws-overview-wrap {
+    padding: 0.65rem 0.65rem 0.25rem;
+}
+
+.tabby-ws-overview-link {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--tabby-text);
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.tabby-ws-overview-link:hover {
+    background: var(--tabby-surface);
+}
+
+.tabby-ws-overview-link.is-selected {
+    background: var(--tabby-surface);
+    border-color: var(--tabby-accent);
+    box-shadow: inset 3px 0 0 var(--tabby-accent);
+    color: var(--tabby-accent);
+}
+
+.tabby-ws-divider {
+    margin: 0.55rem 0.85rem 0.2rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--tabby-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.tabby-ws-empty-rail {
+    margin: 0.5rem 0.9rem;
+    font-size: 0.8rem;
+    color: var(--tabby-muted);
+}
+
+/* Overview Pane */
+.tabby-ov-pane {
+    padding: 1.35rem 1.6rem 1.5rem;
+    gap: 1.1rem;
+}
+
+.tabby-ov-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--tabby-hairline);
+}
+
+.tabby-ov-head h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--tabby-text);
+}
+
+.tabby-ov-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.tabby-ov-kpi {
+    background: var(--tabby-surface-alt);
+    border: 1px solid var(--tabby-border);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.tabby-ov-kpi.is-starred {
+    border-color: rgba(245, 185, 66, 0.4);
+    background: linear-gradient(180deg, var(--tabby-star-soft), var(--tabby-surface-alt) 58%);
+}
+
+.tabby-ov-kpi-val {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--tabby-text);
+    margin-top: 0.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tabby-ov-kpi-sub {
+    font-size: 0.78rem;
+    color: var(--tabby-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tabby-ov-kpi-link {
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--tabby-accent);
+    text-decoration: none;
+}
+
+.tabby-ov-kpi-link:hover {
+    color: var(--tabby-accent-hover);
+    text-decoration: underline;
+}
+
+.tabby-ov-subcard {
+    background: var(--tabby-surface-alt);
+    border: 1px solid var(--tabby-border);
+    border-radius: 10px;
+    padding: 1rem 1.15rem;
+}
+
+.tabby-ov-subcard-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.tabby-ov-subcard-head h2 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--tabby-text);
+}
+
+.tabby-ov-cred-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 0.9rem;
+}
+
+.tabby-ov-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.tabby-ov-step {
+    background: var(--tabby-surface);
+    border: 1px solid var(--tabby-hairline);
+    border-radius: 8px;
+    padding: 0.7rem 0.85rem;
+    font-size: 0.8rem;
+    color: var(--tabby-muted);
+    line-height: 1.5;
+}
+
+.tabby-ov-step strong {
+    color: var(--tabby-text);
+}
+
+.tabby-ov-step-num {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--tabby-accent-soft);
+    color: var(--tabby-accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+    margin-right: 0.35rem;
+}
+
 .tabby-star-sample {
     color: var(--tabby-star);
 }
@@ -2123,6 +2309,16 @@ html[data-theme="dark"] {
 
     .tabby-ws-rail-hint {
         display: none;
+    }
+
+    .tabby-ov-pane {
+        padding: 1rem;
+    }
+
+    .tabby-ov-kpis,
+    .tabby-ov-cred-grid,
+    .tabby-ov-steps {
+        grid-template-columns: 1fr;
     }
 
     .tabby-conn-sep {

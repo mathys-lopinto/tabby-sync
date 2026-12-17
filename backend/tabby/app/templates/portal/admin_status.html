@@ -117,6 +117,14 @@
                 <dd><code>{{ default_palette }}</code></dd>
             </div>
             <div class="tabby-kv-row">
+                <dt>Django Admin link</dt>
+                <dd>{% if web_ui_show_django_admin %}Shown in portal{% else %}Hidden (WEB_UI_SHOW_DJANGO_ADMIN=False){% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>App version</dt>
+                <dd><code>{{ app_version }}</code></dd>
+            </div>
+            <div class="tabby-kv-row">
                 <dt>Python</dt>
                 <dd>{{ python_version }}</dd>
             </div>

@@ -40,7 +40,7 @@
                 <input type="hidden" name="filter" value="{{ active_filter }}">
             {% endif %}
             <input class="tabby-search-input" type="search" name="q" value="{{ query }}"
-                   placeholder="Search username or email...">
+                   placeholder="Search username, name, or email...">
             <button type="submit" class="tabby-btn tabby-btn--sm">Search</button>
             {% if query %}
                 <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_admin_users' %}">Clear</a>
@@ -80,9 +80,9 @@
                     <tr>
                         <th>User</th>
                         <th>Role</th>
-                        <th>OIDC Link</th>
-                        <th>Configs</th>
-                        <th>Last Login</th>
+                        <th>Auth</th>
+                        <th>Sync</th>
+                        <th>Activity</th>
                         <th style="text-align: right;">Actions</th>
                     </tr>
                 </thead>
@@ -93,6 +93,9 @@
                                 <strong>{{ u.username }}</strong>
                                 {% if not u.is_active %}
                                     <span class="tabby-badge tabby-badge--muted">Disabled</span>
+                                {% endif %}
+                                {% if u.first_name or u.last_name %}
+                                    <div class="tabby-hint">{{ u.first_name }} {{ u.last_name }}</div>
                                 {% endif %}
                                 {% if u.email %}
                                     <div class="tabby-hint">{{ u.email }}</div>
@@ -109,16 +112,32 @@
                             </td>
                             <td>
                                 {% if u.oidc_sub %}
-                                    <span class="tabby-badge tabby-badge--ok">&bull; Linked</span>
+                                    <span class="tabby-badge tabby-badge--ok">&bull; OIDC</span>
+                                    <div class="tabby-hint" title="{{ u.oidc_issuer }}">
+                                        {{ u.oidc_issuer|default:"—" }}
+                                    </div>
+                                    <div class="tabby-hint"><code>{{ u.oidc_sub }}</code></div>
                                 {% else %}
                                     <span class="tabby-badge tabby-badge--muted">Local</span>
                                 {% endif %}
+                                <div class="tabby-hint">
+                                    {% if u.password and u.has_usable_password %}Password set{% else %}No local password{% endif %}
+                                </div>
                             </td>
                             <td>
-                                <a href="{% url 'portal_admin_configs' %}?user={{ u.pk }}">{{ u.config_count }}</a>
+                                <a href="{% url 'portal_admin_configs' %}?user={{ u.pk }}">{{ u.config_count }} config{{ u.config_count|pluralize }}</a>
+                                {% if u.active_config %}
+                                    <div class="tabby-hint">Active: {{ u.active_config.name }}</div>
+                                {% else %}
+                                    <div class="tabby-hint">No active config</div>
+                                {% endif %}
+                                {% if u.active_version %}
+                                    <div class="tabby-hint">Tabby {{ u.active_version }}</div>
+                                {% endif %}
                             </td>
                             <td class="tabby-hint">
-                                {% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}Never{% endif %}
+                                <div>Login: {% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}Never{% endif %}</div>
+                                <div>Joined: {{ u.date_joined|date:"Y-m-d" }}</div>
                             </td>
                             <td class="tabby-menu-cell">
                                 {% if not u.is_superuser or is_superuser or show_django_admin %}
@@ -132,7 +151,10 @@
                                                     class="tabby-menu-item"
                                                     data-edit-user-action="{% url 'portal_admin_user_edit' u.pk %}"
                                                     data-edit-user-username="{{ u.username }}"
+                                                    data-edit-user-first-name="{{ u.first_name }}"
+                                                    data-edit-user-last-name="{{ u.last_name }}"
                                                     data-edit-user-email="{{ u.email }}"
+                                                    data-edit-user-active="{% if u.is_active %}1{% else %}0{% endif %}"
                                                     data-edit-user-staff="{% if u.is_staff %}1{% else %}0{% endif %}"
                                                     data-edit-user-superuser="{% if u.is_superuser %}1{% else %}0{% endif %}"
                                                     data-edit-user-self="{% if u.pk == user_obj.pk %}1{% else %}0{% endif %}">
@@ -212,6 +234,16 @@
                    placeholder="alice">
         </div>
         <div class="tabby-form-group">
+            <label for="new-user-first-name">First name (optional)</label>
+            <input id="new-user-first-name" type="text" name="first_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-user-last-name">Last name (optional)</label>
+            <input id="new-user-last-name" type="text" name="last_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
             <label for="new-user-email">Email (optional)</label>
             <input id="new-user-email" type="email" name="email" autocomplete="off"
                    placeholder="alice@example.com">
@@ -219,8 +251,14 @@
         <div class="tabby-form-group">
             <label class="tabby-checkbox-label">
                 <input type="checkbox" name="is_staff" value="1">
-                Grant staff access (can manage users &amp; configs)
+                Staff access (manage users, configs, and server status)
             </label>
+            {% if is_superuser %}
+                <label class="tabby-checkbox-label">
+                    <input type="checkbox" name="is_superuser" value="1">
+                    Superuser access (full administrative privileges)
+                </label>
+            {% endif %}
         </div>
         <div class="tabby-dialog-actions">
             <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
@@ -231,9 +269,19 @@
 
 <dialog id="edit-user-dialog" class="tabby-dialog">
     <h2 data-edit-user-title>Edit user</h2>
-    <p>Update email, set a local password, or change this account's portal role.</p>
+    <p>Update profile, local password, and Django-style access roles.</p>
     <form method="post" action="" data-edit-user-form>
         {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="edit-user-first-name">First name</label>
+            <input id="edit-user-first-name" type="text" name="first_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-last-name">Last name</label>
+            <input id="edit-user-last-name" type="text" name="last_name" autocomplete="off"
+                   maxlength="150">
+        </div>
         <div class="tabby-form-group">
             <label for="edit-user-email">Email</label>
             <input id="edit-user-email" type="email" name="email" autocomplete="off"
@@ -250,6 +298,10 @@
                    autocomplete="new-password">
         </div>
         <div class="tabby-form-group" data-edit-user-roles>
+            <label class="tabby-checkbox-label">
+                <input id="edit-user-active" type="checkbox" name="is_active" value="1">
+                Active (can sign in and sync)
+            </label>
             <label class="tabby-checkbox-label">
                 <input id="edit-user-staff" type="checkbox" name="is_staff" value="1">
                 Staff access (manage users, configs, and server status)

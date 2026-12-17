@@ -3,6 +3,7 @@ import re
 import sys
 import time
 from functools import wraps
+from pathlib import Path
 from urllib.parse import urlencode
 
 import django
@@ -29,6 +30,8 @@ from .models import Config, User
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _USERNAME_VALIDATOR = UnicodeUsernameValidator()
 _SUPERUSER_MANAGE_MSG = "Only a superuser can manage a superuser account."
+_NAME_MAX_LENGTH = 150
+_APP_VERSION_CACHE: str | None = None
 _YAML_KV_RE = re.compile(r"^(\s*(?:-\s+)?)([A-Za-z0-9_.-]+)(\s*:\s*)(.*)$")
 _YAML_SCALAR_NUM_BOOL_RE = re.compile(
     r"^(?:true|false|null|~|-?\d+(?:\.\d+)?)$",
@@ -344,6 +347,7 @@ def portal_home(request):
         selected_size=format_size(selected_cfg.content) if selected_cfg else "0 B",
         selected_line_count=selected_line_count,
         selected_highlighted_yaml=highlight_yaml(selected_cfg.content) if selected_cfg else "",
+        user_active_version=request.user.active_version or "",
         pane_tab=pane_tab,
         compare_cfg=compare_cfg,
         compare_choices=compare_choices,
@@ -547,7 +551,11 @@ def portal_admin_users(request):
     if active_filter not in ("all", "oidc", "local", "staff", "inactive"):
         active_filter = "all"
 
-    base_qs = User.objects.annotate(config_count=Count("configs")).order_by("username")
+    base_qs = (
+        User.objects.select_related("active_config")
+        .annotate(config_count=Count("configs"))
+        .order_by("username")
+    )
     counts = {
         "all": base_qs.count(),
         "oidc": base_qs.filter(oidc_sub__isnull=False).count(),
@@ -558,7 +566,12 @@ def portal_admin_users(request):
 
     qs = base_qs
     if query:
-        qs = qs.filter(Q(username__icontains=query) | Q(email__icontains=query))
+        qs = qs.filter(
+            Q(username__icontains=query)
+            | Q(email__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+        )
     if active_filter == "oidc":
         qs = qs.filter(oidc_sub__isnull=False)
     elif active_filter == "local":
@@ -587,7 +600,10 @@ def portal_admin_users(request):
 def portal_admin_user_create(request):
     username = request.POST.get("username", "").strip()
     email = request.POST.get("email", "").strip()
-    is_staff = request.POST.get("is_staff") in ("1", "true", "on")
+    first_name = _clipped_name(request.POST.get("first_name", ""))
+    last_name = _clipped_name(request.POST.get("last_name", ""))
+    is_staff = _checked(request, "is_staff")
+    is_superuser = _checked(request, "is_superuser") and request.user.is_superuser
 
     if not username:
         messages.error(request, "Username is required.")
@@ -610,7 +626,10 @@ def portal_admin_user_create(request):
         username=username,
         email=email,
         password=None,
-        is_staff=is_staff,
+        first_name=first_name,
+        last_name=last_name,
+        is_staff=is_staff or is_superuser,
+        is_superuser=is_superuser,
     )
     request.session["portal_admin_token_info"] = {
         "username": new_user.username,
@@ -630,6 +649,30 @@ def _deny_superuser_target(request, target):
 
 def _checked(request, name: str) -> bool:
     return request.POST.get(name) in ("1", "true", "on")
+
+
+def _clipped_name(raw: str) -> str:
+    return (raw or "").strip()[:_NAME_MAX_LENGTH]
+
+
+def _app_version() -> str:
+    """Read version from backend/pyproject.toml (package-mode=false in Docker)."""
+    global _APP_VERSION_CACHE
+    if _APP_VERSION_CACHE is not None:
+        return _APP_VERSION_CACHE
+
+    version = "dev"
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    try:
+        for line in pyproject.read_text(encoding="utf-8").splitlines():
+            if line.startswith("version"):
+                _, _, rhs = line.partition("=")
+                version = rhs.strip().strip("\"'") or version
+                break
+    except OSError:
+        pass
+    _APP_VERSION_CACHE = version
+    return version
 
 
 @require_POST
@@ -717,8 +760,12 @@ def portal_admin_user_edit(request, pk: int):
 
     is_self = target.pk == request.user.pk
     target.email = email
+    target.first_name = _clipped_name(request.POST.get("first_name", ""))
+    target.last_name = _clipped_name(request.POST.get("last_name", ""))
     if not is_self:
         new_staff = _checked(request, "is_staff")
+        new_active = _checked(request, "is_active")
+        target.is_active = new_active
         if request.user.is_superuser:
             new_super = _checked(request, "is_superuser")
             target.is_superuser = new_super
@@ -824,11 +871,13 @@ def portal_admin_status(request):
         title="Server Status",
         db_engine=_db_engine_label(),
         db_latency_ms=db_latency_ms,
+        app_version=_app_version(),
         python_version=f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
         django_version=django.get_version(),
         debug_mode=bool(settings.DEBUG),
         secure_cookies=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)),
         default_palette=getattr(settings, "TABBY_DEFAULT_PALETTE", "tabby"),
+        web_ui_show_django_admin=bool(getattr(settings, "WEB_UI_SHOW_DJANGO_ADMIN", False)),
         auth_mode=auth_mode,
         oidc_only=oidc_only,
         oidc_pkce=bool(getattr(settings, "OIDC_USE_PKCE", True)),

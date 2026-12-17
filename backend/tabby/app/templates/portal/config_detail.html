@@ -62,6 +62,7 @@
                 {% if config.last_used_with_version %}
                     &middot; Tabby {{ config.last_used_with_version }}
                 {% endif %}
+                &middot; Created {{ config.created_at|date:"Y-m-d" }}
                 &middot; Modified {{ config.modified_at|date:"Y-m-d H:i" }} UTC
             </p>
         </div>

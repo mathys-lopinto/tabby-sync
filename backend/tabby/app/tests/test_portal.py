@@ -543,6 +543,9 @@ class TestPortalStaffViews:
         assert "Authentik" in html
         assert "/oidc/callback/" in html
         assert "/oidc/logged-out/" in html
+        assert "App version" in html
+        assert "1.0.0" in html
+        assert "WEB_UI_SHOW_DJANGO_ADMIN=False" in html
         assert 'href="/api/health" target="_blank" rel="noopener"' in html
         assert 'id="tabby-mobile-drawer"' in html
         assert "data-mobile-menu-toggle" in html
@@ -652,28 +655,55 @@ class TestPortalStaffViews:
         assert not user.check_password("short")
         assert not user.check_password("correct-horse-battery")
 
-        # Staff can edit email and staff role, but a forged superuser flag is ignored.
+        # Staff can edit profile + staff role, but a forged superuser flag is ignored.
         edited = client.post(
             f"/sync/admin/users/{user.pk}/edit/",
-            data={"email": "alice@example.com", "is_staff": "1", "is_superuser": "1"},
+            data={
+                "first_name": "Alice",
+                "last_name": "Example",
+                "email": "alice@example.com",
+                "is_active": "1",
+                "is_staff": "1",
+                "is_superuser": "1",
+            },
             follow=True,
         )
         assert b"Updated user" in edited.content
         user.refresh_from_db()
+        assert user.first_name == "Alice"
+        assert user.last_name == "Example"
         assert user.email == "alice@example.com"
+        assert user.is_active is True
         assert user.is_staff is True
         assert user.is_superuser is False
 
+        page = client.get("/sync/admin/users/").content.decode()
+        assert "Alice Example" in page
+        assert "No local password" in page
+        assert "Joined:" in page
+
         # Clearing the email and leaving the password blank keeps the password unchanged.
-        client.post(f"/sync/admin/users/{user.pk}/edit/", data={"email": "", "is_staff": "1"})
+        client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={
+                "first_name": "Alice",
+                "last_name": "Example",
+                "email": "",
+                "is_active": "1",
+                "is_staff": "1",
+            },
+        )
         user.refresh_from_db()
         assert user.email == ""
+        assert user.first_name == "Alice"
         assert user.password == ""
 
         # Own role flags are ignored, but a local password can be set.
         self_edit = client.post(
             f"/sync/admin/users/{ops.pk}/edit/",
             data={
+                "first_name": "Ops",
+                "last_name": "User",
                 "email": "ops@example.com",
                 "password": "local-portal-pass-9",
                 "password_confirm": "local-portal-pass-9",
@@ -684,6 +714,7 @@ class TestPortalStaffViews:
         )
         assert b"Updated user" in self_edit.content
         ops.refresh_from_db()
+        assert ops.first_name == "Ops"
         assert ops.email == "ops@example.com"
         assert ops.is_staff is True
         assert ops.is_superuser is False
@@ -693,7 +724,13 @@ class TestPortalStaffViews:
         client.force_login(boss)
         promoted = client.post(
             f"/sync/admin/users/{user.pk}/edit/",
-            data={"email": "alice@example.com", "is_superuser": "1"},
+            data={
+                "first_name": "Alice",
+                "last_name": "Example",
+                "email": "alice@example.com",
+                "is_active": "1",
+                "is_superuser": "1",
+            },
             follow=True,
         )
         assert b"Updated user" in promoted.content
@@ -703,7 +740,13 @@ class TestPortalStaffViews:
 
         client.post(
             f"/sync/admin/users/{user.pk}/edit/",
-            data={"email": "alice@example.com", "is_staff": "1"},
+            data={
+                "first_name": "Alice",
+                "last_name": "Example",
+                "email": "alice@example.com",
+                "is_active": "1",
+                "is_staff": "1",
+            },
         )
         user.refresh_from_db()
         assert user.is_superuser is False

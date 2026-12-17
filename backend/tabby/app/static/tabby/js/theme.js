@@ -93,9 +93,12 @@
         if (!dialog || typeof dialog.showModal !== "function") return;
         var form = dialog.querySelector("[data-edit-user-form]");
         var title = dialog.querySelector("[data-edit-user-title]");
+        var firstNameInput = document.getElementById("edit-user-first-name");
+        var lastNameInput = document.getElementById("edit-user-last-name");
         var emailInput = document.getElementById("edit-user-email");
         var passwordInput = document.getElementById("edit-user-password");
         var passwordConfirm = document.getElementById("edit-user-password-confirm");
+        var activeBox = document.getElementById("edit-user-active");
         var staffBox = document.getElementById("edit-user-staff");
         var superBox = document.getElementById("edit-user-superuser");
         var rolesWrap = dialog.querySelector("[data-edit-user-roles]");
@@ -106,9 +109,12 @@
 
         if (title) title.textContent = "Edit " + username;
         if (form) form.setAttribute("action", trigger.getAttribute("data-edit-user-action") || "");
+        if (firstNameInput) firstNameInput.value = trigger.getAttribute("data-edit-user-first-name") || "";
+        if (lastNameInput) lastNameInput.value = trigger.getAttribute("data-edit-user-last-name") || "";
         if (emailInput) emailInput.value = trigger.getAttribute("data-edit-user-email") || "";
         if (passwordInput) passwordInput.value = "";
         if (passwordConfirm) passwordConfirm.value = "";
+        if (activeBox) activeBox.checked = trigger.getAttribute("data-edit-user-active") === "1";
         if (staffBox) staffBox.checked = trigger.getAttribute("data-edit-user-staff") === "1";
         if (superBox) superBox.checked = trigger.getAttribute("data-edit-user-superuser") === "1";
         if (rolesWrap) {

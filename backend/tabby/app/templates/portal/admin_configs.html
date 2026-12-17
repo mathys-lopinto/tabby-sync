@@ -44,6 +44,7 @@
                         <th>Owner</th>
                         <th>Tabby Version</th>
                         <th>Size</th>
+                        <th>Created</th>
                         <th>Updated</th>
                         <th style="text-align: right;">Actions</th>
                     </tr>
@@ -62,6 +63,7 @@
                             </td>
                             <td class="tabby-hint">{{ row.obj.last_used_with_version|default:"—" }}</td>
                             <td class="tabby-hint">{{ row.size }}</td>
+                            <td class="tabby-hint">{{ row.obj.created_at|date:"Y-m-d" }}</td>
                             <td class="tabby-hint">{{ row.obj.modified_at|timesince }} ago</td>
                             <td class="tabby-menu-cell">
                                 <details class="tabby-menu">

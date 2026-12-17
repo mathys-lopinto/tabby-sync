@@ -123,6 +123,7 @@
                         {% if selected_cfg.last_used_with_version %}
                             &middot; Tabby {{ selected_cfg.last_used_with_version }}
                         {% endif %}
+                        &middot; Created {{ selected_cfg.created_at|date:"Y-m-d" }}
                         &middot; Modified {{ selected_cfg.modified_at|date:"Y-m-d H:i" }} UTC
                     </p>
                 </div>
@@ -319,6 +320,9 @@
                             {{ latest_cfg.name }}{% if latest_cfg.last_used_with_version %} &middot; Tabby {{ latest_cfg.last_used_with_version }}{% endif %}
                         {% else %}
                             Connect Tabby Desktop below
+                        {% endif %}
+                        {% if user_active_version %}
+                            <div>Client reports Tabby {{ user_active_version }}</div>
                         {% endif %}
                     </div>
                 </div>

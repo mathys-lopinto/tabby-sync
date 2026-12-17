@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Admin access required{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 640px; margin: 2em auto; padding: 1.5em 2em;
+            border: 1px solid var(--hairline-color, #ccc); border-radius: 6px;">
+    <h1 style="margin-top: 0;">Admin access required</h1>
+    <p>
+        You are signed in as <strong>{{ user_obj.username }}</strong>, which does
+        not have administrator privileges.
+    </p>
+    <p style="display: flex; gap: .75em; align-items: center; flex-wrap: wrap;">
+        <a class="button default" href="{% url 'oidc_self_service_token' %}">
+            Manage my sync token
+        </a>
+        <form method="post" action="{% url 'oidc_logout' %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="button">Log out</button>
+        </form>
+    </p>
+</div>
+{% endblock %}

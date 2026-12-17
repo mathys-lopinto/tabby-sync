@@ -8,16 +8,22 @@
 .env.*
 
 # Python
-__pycache__/
+**/__pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+**/.venv/
 venv/
+**/venv/
 
-# Tool caches
-.ruff_cache/
-.mypy_cache/
-.pytest_cache/
+# Tool caches & coverage
+**/.ruff_cache/
+**/.mypy_cache/
+**/.pytest_cache/
+**/htmlcov/
+**/.coverage
+**/.coverage.*
+**/coverage.xml
 
 # Editors
 .vscode/

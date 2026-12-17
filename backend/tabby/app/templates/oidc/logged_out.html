@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Signed out{% endblock %}
+{% block usertools %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 640px; margin: 2em auto; padding: 1.5em 2em;
+            border: 1px solid var(--hairline-color, #ccc); border-radius: 6px;">
+    <h1 style="margin-top: 0;">Signed out</h1>
+    <p>You have been signed out of Tabby Sync.</p>
+    <p style="display: flex; gap: .75em; align-items: center; flex-wrap: wrap;">
+        <a class="button default" href="{% url 'oidc_authentication_init' %}?next=/admin/">
+            Sign in with {{ oidc_provider_name }}
+        </a>
+        {% if not oidc_only_login %}
+            <a class="button" href="{% url 'admin:login' %}">Local sign-in</a>
+        {% endif %}
+    </p>
+</div>
+{% endblock %}

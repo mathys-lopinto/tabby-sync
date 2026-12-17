@@ -43,8 +43,8 @@ If you only want your `config.yaml` synced between your machines, you end up run
 
 **Out of scope**
 
-- No web terminal, no browser UI. Tabby desktop is the only client.
-- No OAuth, no social login, no sign-up page. Users are created in Django admin.
+- No web terminal, no browser UI beyond Django admin (and an optional OIDC self-service sync-token page). Tabby desktop is the only sync client.
+- No social sign-up page or multi-provider social auth bloat. Optional, env-configured OIDC SSO is available for self-hosters who run an identity provider (off by default).
 - No connection gateway for SSH/Telnet. Run one separately if you need it ([`tabby-connection-gateway`](https://github.com/Eugeny/tabby-connection-gateway)).
 - No Tabby app version distribution, no sponsors check, no analytics.
 
@@ -81,7 +81,7 @@ Tabby desktop
   |  Authorization: Bearer <config_sync_token>
   v
 Caddy (TLS, ACME, HTTP/3)
-  |  /api/*, /admin/*, /static/* only
+  |  /api/*, /admin/*, /oidc/*, /static/* only
   v
 Gunicorn (4 workers by default)
   |
@@ -103,6 +103,7 @@ Postgres / MySQL / SQLite
 | `GET`, `PUT`, `PATCH`, `DELETE` | `/api/1/configs/<id>` | Bearer | CRUD one config |
 | `GET` | `/api/health` | none | Health check for probes |
 | any | `/admin/` | session | Django admin |
+| any | `/oidc/*` | OIDC / session | Optional OIDC login, logout, and self-service token page (only when `OIDC_ENABLED=True`) |
 
 The Bearer value is the `config_sync_token`, auto-generated on user creation (64 bytes, hex-encoded, stored as a SHA-256 hash). It is shown exactly once at creation or on explicit rotation.
 
@@ -211,7 +212,64 @@ DATABASE_URL=mysql://tabby:pass@host:3306/tabby
 
 ## Security notes
 
-Sync tokens are stored as SHA-256 hashes. The cleartext is surfaced exactly once at creation or on rotation through the admin UI or the `create_sync_user` / `refresh_token` CLI commands. A database dump does not expose usable tokens.
+Sync tokens are stored as SHA-256 hashes. The cleartext is surfaced exactly once at creation or on rotation through the admin UI, the optional `/oidc/token/` self-service page, or the `create_sync_user` / `refresh_token` CLI commands. A database dump does not expose usable tokens.
+
+## OpenID Connect (SSO)
+
+OIDC support is **off by default** (`OIDC_ENABLED=False`). When unset, `mozilla-django-oidc` is not loaded, no `/oidc/` routes are exposed, and Django admin behaves identically to stock username/password auth. The Tabby desktop sync API (`/api/1/*`, Bearer token auth) is never affected by OIDC settings.
+
+Register these redirect URIs in your identity provider (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, etc.):
+
+```text
+Callback URI:             https://sync.yourdomain.com/oidc/callback/
+Post-logout redirect URI: https://sync.yourdomain.com/oidc/logged-out/
+```
+
+If you run a custom reverse proxy instead of the bundled `caddy/Caddyfile`, forward `/oidc/*` to the backend alongside `/api/*`, `/admin/*`, and `/static/*`.
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OIDC_ENABLED` | `False` | Enable OIDC authentication and `/oidc/*` routes. |
+| `OIDC_PROVIDER_NAME` | `SSO` | Label shown on the admin login button (`Sign in with <name>`). |
+| `OIDC_ONLY_LOGIN` | `False` | Redirect `/admin/login/` straight to OIDC and disable password login on admin. |
+| `OIDC_CLIENT_ID` | *(empty)* | OIDC client ID. |
+| `OIDC_CLIENT_SECRET` | *(empty)* | OIDC client secret. |
+| `OIDC_DISCOVERY_URL` | *(empty)* | Provider `/.well-known/openid-configuration` URL (or base issuer URL). Cached lazily in Django cache. |
+| `OIDC_DISCOVERY_CACHE_TTL` | `3600` | Cache duration in seconds for the discovery document. |
+| `OIDC_ISSUER` | *(from discovery)* | Expected `iss` claim and issuer key for stable account links. |
+| `OIDC_AUTHORIZATION_ENDPOINT` | *(from discovery)* | Explicit authorization endpoint (overrides discovery). |
+| `OIDC_TOKEN_ENDPOINT` | *(from discovery)* | Explicit token endpoint (overrides discovery). |
+| `OIDC_USERINFO_ENDPOINT` | *(from discovery)* | Explicit UserInfo endpoint (overrides discovery). |
+| `OIDC_JWKS_ENDPOINT` | *(from discovery)* | Explicit JWKS endpoint (overrides discovery). |
+| `OIDC_END_SESSION_ENDPOINT` | *(from discovery)* | Explicit provider logout endpoint (overrides discovery). |
+| `OIDC_SIGN_ALGO` | `RS256` | Expected ID token JWS algorithm (`RS256`, `ES256`, etc.). |
+| `OIDC_SCOPES` | `openid email profile` | Space-separated OIDC scopes. |
+| `OIDC_USE_PKCE` | `True` | Send PKCE (`S256`) `code_challenge` / `code_verifier`. |
+| `OIDC_VERIFY_SSL` | `True` | Verify TLS certificates when calling the OIDC provider. |
+| `OIDC_TIMEOUT` | `10` | HTTP timeout in seconds for provider requests. |
+| `OIDC_MATCH_CLAIM` | `preferred_username` | Claim used to match an unlinked local user on first login (e.g. `preferred_username`, `email`, `sub`). |
+| `OIDC_USER_FIELD` | `email` if claim is `email`, else `username` | Local `User` field (`username` or `email`) matched on first login. |
+| `OIDC_CREATE_USER` | `False` | Auto-provision a new user (with unusable password) when no local user matches. Default rejects unmapped users. |
+| `OIDC_GROUPS_CLAIM` | `groups` | Claim carrying the user's group list. |
+| `OIDC_STAFF_GROUPS` | *(empty)* | Comma-separated groups granted `is_staff`. When empty, `is_staff` is left untouched. |
+| `OIDC_SUPERUSER_GROUPS` | *(empty)* | Comma-separated groups granted `is_superuser` (implies `is_staff`). When empty, `is_superuser` is left untouched. |
+| `OIDC_PROVIDER_LOGOUT` | `True` if `OIDC_END_SESSION_ENDPOINT` set, else `False` | Also redirect to the provider's `end_session_endpoint` (with `id_token_hint`) on logout. |
+| `OIDC_REDIRECT_ALLOWED_HOSTS` | *(current host only)* | Optional comma-separated extra hostnames allowed in post-login redirects. |
+
+### Account linking & self-service token page
+
+On a user's first OIDC sign-in, tabby-sync matches an unlinked local user via `OIDC_MATCH_CLAIM` -> `OIDC_USER_FIELD` (case-insensitive for `email`) and stores `(oidc_issuer, oidc_sub)` on the user record. Subsequent logins match strictly on `(oidc_issuer, oidc_sub)`, so later username or email changes at the provider never break or remap the account, and an already-linked account cannot be claimed by another subject.
+
+Signed-in OIDC users can visit `/oidc/token/` to check their server URL and rotate their own `config_sync_token` (displayed once, matching the admin flow). Non-staff users who sign in via OIDC land on `/oidc/token/` automatically.
+
+### OIDC security model
+
+- Authorization Code flow with `state`, `nonce`, and PKCE (`S256`) enabled by default.
+- ID token signatures are verified via the provider's JWKS using `mozilla-django-oidc` (PyJWT), with strict `aud`, `iss`, `exp`, `nonce`, and `UserInfo.sub == id_token.sub` validation.
+- Reverse-proxy identity headers (`X-Forwarded-User`, `Remote-User`, etc.) are never trusted.
+- Post-login redirect targets are restricted to the current host (plus `OIDC_REDIRECT_ALLOWED_HOSTS` if configured), and `SECURE_COOKIES=True` is honoured for session and CSRF cookies.
 
 The `config_sync_token` is a bearer secret. Anyone holding it can read and overwrite the user's Tabby configuration, so it should be treated as a password and rotated if it is ever exposed.
 

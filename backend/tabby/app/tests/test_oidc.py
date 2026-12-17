@@ -95,6 +95,8 @@ def oidc_enabled(settings):
     settings.OIDC_PROVIDER_LOGOUT = False
     settings.OIDC_STORE_ID_TOKEN = False
     settings.OIDC_REDIRECT_ALLOWED_HOSTS = []
+    settings.LOGIN_REDIRECT_URL = "/admin/"
+    settings.LOGOUT_REDIRECT_URL = "/oidc/logged-out/"
     settings.INSTALLED_APPS = [*settings.INSTALLED_APPS, "mozilla_django_oidc"]
     settings.AUTHENTICATION_BACKENDS = [
         "tabby.app.oidc.TabbyOIDCBackend",
@@ -184,6 +186,7 @@ class TestOIDCDisabledByDefault:
             "/oidc/authenticate/",
             "/oidc/callback/",
             "/oidc/logout/",
+            "/oidc/logged-out/",
             "/oidc/token/",
             "/oidc/token/regenerate/",
         ):
@@ -669,11 +672,30 @@ class TestOIDCLogout:
 
     def test_local_logout_when_provider_logout_disabled(self, client, oidc_enabled, oidc_keys):
         private_key, jwks = oidc_keys
+        oidc_enabled.OIDC_ONLY_LOGIN = True
         User.objects.create_user(username="alice", is_staff=True)
         _run_oidc_login(client, private_key, jwks)
         r = client.post("/oidc/logout/")
         assert r.status_code == 302
-        assert r.url == "/admin/login/"
+        assert r.url == "/oidc/logged-out/"
+        assert "_auth_user_id" not in client.session
+
+        # Following the redirect lands on the static signed-out page (no auto-relogin loop).
+        landing = client.get(r.url)
+        assert landing.status_code == 200
+        assert b"You have been signed out" in landing.content
+        assert b"Sign in with Authentik" in landing.content
+        assert b"Local sign-in" not in landing.content
+
+    def test_admin_logout_does_not_relogin_under_oidc_only(self, client, oidc_enabled, oidc_keys):
+        private_key, jwks = oidc_keys
+        oidc_enabled.OIDC_ONLY_LOGIN = True
+        User.objects.create_user(username="alice", is_staff=True)
+        _run_oidc_login(client, private_key, jwks)
+
+        r = client.post("/admin/logout/", follow=True)
+        assert r.status_code == 200
+        assert r.redirect_chain == [("/oidc/logged-out/", 302)]
         assert "_auth_user_id" not in client.session
 
     def test_provider_logout_redirects_with_id_token_hint(self, client, oidc_enabled, oidc_keys):
@@ -689,7 +711,7 @@ class TestOIDCLogout:
         assert r.url.startswith(END_SESSION_ENDPOINT)
         qs = parse_qs(urlparse(r.url).query)
         assert "id_token_hint" in qs
-        assert qs["post_logout_redirect_uri"] == ["http://testserver/admin/login/"]
+        assert qs["post_logout_redirect_uri"] == ["http://testserver/oidc/logged-out/"]
         assert "_auth_user_id" not in client.session
 
     def test_provider_logout_uses_client_id_without_id_token(self, client, oidc_enabled):

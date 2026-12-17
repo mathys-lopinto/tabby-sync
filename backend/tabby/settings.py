@@ -188,11 +188,10 @@ OIDC_OP_LOGOUT_URL_METHOD = "tabby.app.oidc.provider_logout_url"
 OIDC_CALLBACK_CLASS = "tabby.app.oidc.TabbyOIDCAuthenticationCallbackView"
 OIDC_AUTHENTICATE_CLASS = "tabby.app.oidc.TabbyOIDCAuthenticationRequestView"
 
-LOGIN_REDIRECT_URL = "/admin/"
-LOGOUT_REDIRECT_URL = "/admin/login/"
-
 if OIDC_ENABLED:
     INSTALLED_APPS.append("mozilla_django_oidc")
     AUTHENTICATION_BACKENDS = ["tabby.app.oidc.TabbyOIDCBackend"]
     if not OIDC_ONLY_LOGIN:
         AUTHENTICATION_BACKENDS.append("django.contrib.auth.backends.ModelBackend")
+    LOGIN_REDIRECT_URL = "/admin/"
+    LOGOUT_REDIRECT_URL = "/oidc/logged-out/"

@@ -128,8 +128,12 @@ def _append_query_params(url: str, extra: dict[str, str]) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
+def _logout_landing_url() -> str:
+    return resolve_url(getattr(settings, "LOGOUT_REDIRECT_URL", None) or reverse("oidc_logged_out"))
+
+
 def provider_logout_url(request) -> str:
-    fallback = resolve_url(getattr(settings, "LOGOUT_REDIRECT_URL", "/admin/login/"))
+    fallback = _logout_landing_url()
     if not getattr(settings, "OIDC_PROVIDER_LOGOUT", False):
         return fallback
     if not request.session.get("oidc_authenticated"):
@@ -342,6 +346,21 @@ class TabbyOIDCLogoutView(OIDCLogoutView):
     @staticmethod
     def get_settings(attr, *args):
         return resolve_oidc_setting(attr, *args)
+
+    @property
+    def redirect_url(self):
+        return _logout_landing_url()
+
+
+@never_cache
+def oidc_logged_out_view(request):
+    context = {
+        "site_header": admin.site.site_header,
+        "site_title": admin.site.site_title,
+        "oidc_only_login": getattr(settings, "OIDC_ONLY_LOGIN", False),
+        "oidc_provider_name": getattr(settings, "OIDC_PROVIDER_NAME", "SSO"),
+    }
+    return render(request, "oidc/logged_out.html", context)
 
 
 @never_cache

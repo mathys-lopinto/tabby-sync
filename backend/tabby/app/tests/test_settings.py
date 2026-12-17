@@ -146,6 +146,7 @@ def test_oidc_is_disabled_by_default(monkeypatch):
     assert s.OIDC_ENABLED is False
     assert "mozilla_django_oidc" not in s.INSTALLED_APPS
     assert not hasattr(s, "AUTHENTICATION_BACKENDS")
+    assert not hasattr(s, "LOGOUT_REDIRECT_URL")
     assert s.OIDC_CREATE_USER is False
     assert s.OIDC_USE_PKCE is True
     assert s.OIDC_MATCH_CLAIM == "preferred_username"

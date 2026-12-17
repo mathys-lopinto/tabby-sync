@@ -218,10 +218,11 @@ Sync tokens are stored as SHA-256 hashes. The cleartext is surfaced exactly once
 
 OIDC support is **off by default** (`OIDC_ENABLED=False`). When unset, `mozilla-django-oidc` is not loaded, no `/oidc/` routes are exposed, and Django admin behaves identically to stock username/password auth. The Tabby desktop sync API (`/api/1/*`, Bearer token auth) is never affected by OIDC settings.
 
-Register this redirect URI in your identity provider (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, etc.):
+Register these redirect URIs in your identity provider (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, etc.):
 
 ```text
-https://sync.yourdomain.com/oidc/callback/
+Callback URI:             https://sync.yourdomain.com/oidc/callback/
+Post-logout redirect URI: https://sync.yourdomain.com/oidc/logged-out/
 ```
 
 If you run a custom reverse proxy instead of the bundled `caddy/Caddyfile`, forward `/oidc/*` to the backend alongside `/api/*`, `/admin/*`, and `/static/*`.

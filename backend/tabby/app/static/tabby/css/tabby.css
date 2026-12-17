@@ -964,6 +964,19 @@ body.login #container {
     letter-spacing: -0.015em;
 }
 
+.tabby-portal-card a:not(.tabby-btn):not(.tabby-pill):link,
+.tabby-portal-card a:not(.tabby-btn):not(.tabby-pill):visited {
+    color: var(--tabby-accent);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.tabby-portal-card a:not(.tabby-btn):not(.tabby-pill):hover,
+.tabby-portal-card a:not(.tabby-btn):not(.tabby-pill):focus {
+    color: var(--tabby-accent-hover);
+    text-decoration: underline;
+}
+
 .tabby-portal-grid {
     display: grid;
     grid-template-columns: minmax(300px, 0.92fr) minmax(320px, 1.18fr);

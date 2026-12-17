@@ -12,6 +12,7 @@ class SyncUserAdmin(UserAdmin):
 
     fieldsets = UserAdmin.fieldsets + (
         ("Tabby sync", {"fields": ("active_config", "active_version")}),
+        ("OIDC", {"fields": ("oidc_issuer", "oidc_sub"), "classes": ("collapse",)}),
     )
 
     actions = ["regenerate_token"]

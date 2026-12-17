@@ -1,0 +1,80 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}My sync token{% endblock %}
+{% block usertools %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 860px; margin: 2em auto; padding: 1.5em 2em;
+            border: 1px solid var(--hairline-color, #ccc); border-radius: 6px;">
+    <div style="display: flex; justify-content: space-between; align-items: center;
+                flex-wrap: wrap; gap: 1em; margin-bottom: 1.2em;">
+        <div>
+            <h1 style="margin: 0;">Tabby Sync Token</h1>
+            <p style="margin: .3em 0 0; opacity: .8;">
+                Signed in as <strong>{{ user_obj.username }}</strong>
+            </p>
+        </div>
+        <div style="display: flex; gap: .5em; align-items: center;">
+            {% if is_staff %}
+                <a class="button" href="{% url 'admin:index' %}">Django Admin</a>
+            {% endif %}
+            <form method="post" action="{% url 'oidc_logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="button">Log out</button>
+            </form>
+        </div>
+    </div>
+
+    {% if token %}
+        <div style="margin: 1.2em 0; padding: 1.2em 1.5em;
+                    border: 2px solid #b94a48; border-radius: 6px;
+                    background: #fff4f4; color: #222;">
+            <h2 style="margin-top: 0; color: #b94a48;">New sync token</h2>
+            <p style="line-height: 1.5;">
+                Copy this token now. It will not be shown again. In Tabby desktop,
+                open <strong>Settings &rarr; Config sync</strong> and set:
+            </p>
+            <p style="margin: .5em 0;">
+                <strong>Server:</strong> <code>{{ server_url }}</code>
+            </p>
+            <div style="display: flex; gap: .5em; align-items: stretch; margin: 1em 0;">
+                <input id="sync-token" type="text" readonly value="{{ token }}"
+                       onclick="this.select()"
+                       style="flex: 1; padding: .7em 1em; font-family: monospace;
+                              font-size: 13px; border: 1px solid #999;
+                              border-radius: 4px; background: #fff; color: #111;">
+                <button type="button" class="default"
+                        onclick="navigator.clipboard.writeText(document.getElementById('sync-token').value); this.innerText='Copied';">
+                    Copy
+                </button>
+            </div>
+            <p style="font-size: 13px; color: #555; margin-bottom: 0;">
+                Reloading this page discards the token. Only its SHA-256 hash is stored.
+            </p>
+        </div>
+    {% else %}
+        <p style="line-height: 1.5;">
+            {% if has_token %}
+                A sync token is active for your account. Because tokens are stored
+                hashed, the current value cannot be displayed again.
+            {% else %}
+                No sync token is currently configured for your account.
+            {% endif %}
+        </p>
+        <p style="line-height: 1.5;">
+            Server URL for Tabby desktop: <code>{{ server_url }}</code>
+        </p>
+    {% endif %}
+
+    <form method="post" action="{% url 'oidc_self_service_regenerate_token' %}"
+          style="margin-top: 1.5em;">
+        {% csrf_token %}
+        <button type="submit" class="default"
+                onclick="return confirm('Generate a new sync token? Your existing token will stop working immediately.');">
+            Regenerate sync token
+        </button>
+    </form>
+</div>
+{% endblock %}

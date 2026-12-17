@@ -1,0 +1,15 @@
+{% extends "admin/login.html" %}
+
+{% block content %}
+{{ block.super }}
+{% if oidc_enabled %}
+<div style="margin-top: 1.5em; padding-top: 1.2em; border-top: 1px solid var(--hairline-color, #ddd); text-align: center;">
+    <a href="{{ oidc_login_url }}"
+       class="button"
+       id="oidc-login-button"
+       style="display: inline-block; width: 100%; box-sizing: border-box; text-align: center; padding: 10px 15px;">
+        Sign in with {{ oidc_provider_name }}
+    </a>
+</div>
+{% endif %}
+{% endblock %}

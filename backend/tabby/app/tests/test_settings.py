@@ -134,3 +134,58 @@ def test_database_url_drives_engine(monkeypatch):
         DATABASE_URL="sqlite:///:memory:",
     )
     assert s.DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3"
+
+
+def test_oidc_is_disabled_by_default(monkeypatch):
+    s = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        OIDC_ENABLED=None,
+    )
+    assert s.OIDC_ENABLED is False
+    assert "mozilla_django_oidc" not in s.INSTALLED_APPS
+    assert not hasattr(s, "AUTHENTICATION_BACKENDS")
+    assert s.OIDC_CREATE_USER is False
+    assert s.OIDC_USE_PKCE is True
+    assert s.OIDC_MATCH_CLAIM == "preferred_username"
+    assert s.OIDC_USER_FIELD == "username"
+    assert s.OIDC_STAFF_GROUPS == []
+    assert s.OIDC_SUPERUSER_GROUPS == []
+    assert s.OIDC_PROVIDER_LOGOUT is False
+
+
+def test_oidc_enabled_configures_app_and_backends(monkeypatch):
+    s = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        OIDC_ENABLED="True",
+        OIDC_ONLY_LOGIN="False",
+        OIDC_MATCH_CLAIM="email",
+        OIDC_STAFF_GROUPS="staff, ops",
+        OIDC_SUPERUSER_GROUPS="admins",
+        OIDC_END_SESSION_ENDPOINT="https://idp.example/logout",
+    )
+    assert s.OIDC_ENABLED is True
+    assert "mozilla_django_oidc" in s.INSTALLED_APPS
+    assert s.AUTHENTICATION_BACKENDS == [
+        "tabby.app.oidc.TabbyOIDCBackend",
+        "django.contrib.auth.backends.ModelBackend",
+    ]
+    assert s.OIDC_USER_FIELD == "email"
+    assert s.OIDC_STAFF_GROUPS == ["staff", "ops"]
+    assert s.OIDC_SUPERUSER_GROUPS == ["admins"]
+    assert s.OIDC_PROVIDER_LOGOUT is True
+    assert s.OIDC_STORE_ID_TOKEN is True
+
+
+def test_oidc_only_login_drops_model_backend(monkeypatch):
+    s = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        OIDC_ENABLED="True",
+        OIDC_ONLY_LOGIN="True",
+    )
+    assert s.AUTHENTICATION_BACKENDS == ["tabby.app.oidc.TabbyOIDCBackend"]

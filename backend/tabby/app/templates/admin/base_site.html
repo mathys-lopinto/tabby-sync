@@ -1,0 +1,60 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"Tabby Sync" }}{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<meta name="tabby-default-palette" content="{{ tabby_default_palette|default:'tabby' }}">
+<script src="{% static 'tabby/js/theme.js' %}" {% csp_nonce_attr %}></script>
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'tabby/css/tabby.css' %}" {% csp_nonce_attr %}>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+    <a class="tabby-brand" href="{% if site_url == '/sync/' %}{{ site_url }}{% else %}{% url 'admin:index' %}{% endif %}">
+        <span class="tabby-brand-mark" aria-hidden="true">&gt;_</span>
+        <span>{{ site_header|default:"Tabby Sync" }}</span>
+    </a>
+</div>
+{% endblock %}
+
+{% block usertools %}
+{% if has_permission %}
+<div id="user-tools">
+    {% block welcome-msg %}
+        {% translate 'Welcome,' %}
+        <strong>{% firstof user.get_short_name user.get_username %}</strong>.
+    {% endblock %}
+    {% block userlinks %}
+        {% if site_url %}
+            <a href="{{ site_url }}">{% if site_url == "/sync/" %}My Sync{% elif site_url == "/oidc/token/" %}My sync token{% else %}{% translate 'View site' %}{% endif %}</a> /
+        {% endif %}
+        {% if user.has_usable_password %}
+            <a href="{% url 'admin:password_change' %}">{% translate 'Change password' %}</a> /
+        {% endif %}
+        <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+            {% csrf_token %}
+            <button type="submit">{% translate 'Log out' %}</button>
+        </form>
+        <span class="tabby-theme-controls">
+            {% include "tabby/includes/palette_switcher.html" %}
+            {% include "admin/color_theme_toggle.html" %}
+        </span>
+    {% endblock %}
+</div>
+{% else %}
+<div id="user-tools">
+    <span class="tabby-theme-controls">
+        {% include "tabby/includes/palette_switcher.html" %}
+        {% include "admin/color_theme_toggle.html" %}
+    </span>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

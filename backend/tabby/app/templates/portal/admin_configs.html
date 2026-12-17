@@ -1,0 +1,141 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Configs</h1>
+            <p class="tabby-subtitle">Inspect, download, or clean up Tabby configs across all users</p>
+        </div>
+        <div class="tabby-actions">
+            <span class="tabby-badge tabby-badge--muted">{{ total_count }} total</span>
+            {% if can_compare %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_diff' %}?from=admin">Compare configs</a>
+            {% endif %}
+            <button type="button" class="tabby-btn tabby-btn--primary tabby-btn--sm"
+                    data-dialog-open="create-config-dialog">
+                + New config
+            </button>
+        </div>
+    </div>
+
+    <div class="tabby-toolbar">
+        <form class="tabby-search-form" method="get" action="{% url 'portal_admin_configs' %}">
+            <input class="tabby-search-input" type="search" name="q" value="{{ query }}"
+                   placeholder="Search config name or owner...">
+            <select class="tabby-search-input" name="user" style="flex: 0 0 auto; max-width: 200px;"
+                    aria-label="Filter by owner">
+                <option value="">All users</option>
+                {% for owner in owners %}
+                    <option value="{{ owner.pk }}"{% if selected_owner == owner.pk %} selected{% endif %}>
+                        {{ owner.username }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="tabby-btn tabby-btn--sm">Filter</button>
+            {% if query or selected_owner %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_admin_configs' %}">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if config_rows %}
+        <div class="tabby-table-wrap">
+            <table class="tabby-table">
+                <thead>
+                    <tr>
+                        <th>Config</th>
+                        <th>Owner</th>
+                        <th>Tabby Version</th>
+                        <th>Size</th>
+                        <th>Created</th>
+                        <th>Updated</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in config_rows %}
+                        <tr>
+                            <td>
+                                {% if row.is_active %}
+                                    <span class="tabby-star tabby-star--sm is-active" title="Active sync config" aria-label="Active sync config">&#9733;</span>
+                                {% endif %}
+                                <a href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">{{ row.obj.name }}</a>
+                            </td>
+                            <td>
+                                <a href="{% url 'portal_admin_configs' %}?user={{ row.obj.user_id }}">{{ row.obj.user.username }}</a>
+                            </td>
+                            <td class="tabby-hint">{{ row.obj.last_used_with_version|default:"—" }}</td>
+                            <td class="tabby-hint">{{ row.size }}</td>
+                            <td class="tabby-hint">{{ row.obj.created_at|date:"Y-m-d" }}</td>
+                            <td class="tabby-hint">{{ row.obj.modified_at|timesince }} ago</td>
+                            <td class="tabby-menu-cell">
+                                <details class="tabby-menu">
+                                    <summary class="tabby-icon-btn tabby-icon-btn--bordered"
+                                             aria-label="Actions for {{ row.obj.name }}"
+                                             title="Actions">&#8943;</summary>
+                                    <div class="tabby-menu-pop">
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">View YAML</a>
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit&from=admin">Edit YAML</a>
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_download' row.obj.pk %}">Download .yaml</a>
+                                        <div class="tabby-menu-sep"></div>
+                                        <button type="button"
+                                                class="tabby-menu-item tabby-menu-item--danger"
+                                                data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
+                                                data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
+                                                data-confirm-message="Permanently delete {{ row.obj.user.username }}'s stored config &quot;{{ row.obj.name }}&quot;?"
+                                                data-confirm-submit="Delete config"
+                                                data-confirm-next="{{ request.get_full_path }}">
+                                            Delete config
+                                        </button>
+                                    </div>
+                                </details>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="tabby-empty">No synced configs found.</div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_dialogs %}
+<dialog id="create-config-dialog" class="tabby-dialog">
+    <h2>New config</h2>
+    <p>Create a stored Tabby config for any user (same as Django Admin add).</p>
+    <form method="post" action="{% url 'portal_admin_config_create' %}">
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="new-config-owner">Owner</label>
+            <select id="new-config-owner" name="user" required>
+                <option value="">Select user…</option>
+                {% for owner in owners %}
+                    <option value="{{ owner.pk }}"{% if selected_owner == owner.pk %} selected{% endif %}>
+                        {{ owner.username }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-config-name">Name (optional)</label>
+            <input id="new-config-name" type="text" name="name" maxlength="255"
+                   placeholder="Leaves blank to auto-name">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-config-content">YAML content</label>
+            <textarea id="new-config-content" name="content" rows="10" required
+                      class="tabby-code-editor" placeholder="theme: dark&#10;"></textarea>
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Create config</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

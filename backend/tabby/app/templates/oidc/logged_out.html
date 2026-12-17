@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Signed out{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="tabby-card tabby-card--narrow tabby-card--centered">
+    <div class="tabby-icon-circle" aria-hidden="true">&#10003;</div>
+    <h1>Signed out</h1>
+    <p class="tabby-subtitle" style="margin-bottom: 1.5rem;">
+        You have been signed out of Tabby Sync.
+    </p>
+    <div class="tabby-actions tabby-actions--center">
+        <a class="tabby-btn tabby-btn--primary tabby-btn--full"
+           href="{% url 'oidc_authentication_init' %}">
+            Sign in with {{ oidc_provider_name }}
+        </a>
+        {% if not oidc_only_login %}
+            <a class="tabby-btn tabby-btn--full" href="{% url 'admin:login' %}">
+                Local sign-in
+            </a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

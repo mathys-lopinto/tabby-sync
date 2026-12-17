@@ -1,0 +1,61 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Profile</h1>
+            <p class="tabby-subtitle">
+                Update your name, email, and local password for
+                <strong>{{ profile_user.username }}</strong>
+            </p>
+        </div>
+        <span class="tabby-badge {% if auth_label == 'OIDC' %}tabby-badge--ok{% else %}tabby-badge--muted{% endif %}">
+            {{ auth_label }}
+        </span>
+    </div>
+
+    <form method="post" action="{% url 'portal_profile' %}" class="tabby-profile-form">
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="profile-first-name">First name</label>
+            <input id="profile-first-name" type="text" name="first_name" maxlength="150"
+                   autocomplete="given-name" value="{{ profile_user.first_name }}">
+        </div>
+        <div class="tabby-form-group">
+            <label for="profile-last-name">Last name</label>
+            <input id="profile-last-name" type="text" name="last_name" maxlength="150"
+                   autocomplete="family-name" value="{{ profile_user.last_name }}">
+        </div>
+        <div class="tabby-form-group">
+            <label for="profile-email">Email</label>
+            <input id="profile-email" type="email" name="email" autocomplete="email"
+                   value="{{ profile_user.email }}" placeholder="you@example.com">
+        </div>
+
+        <div class="tabby-form-section-label">Local password</div>
+        <p class="tabby-hint" style="margin-top: 0;">
+            {% if has_local_password %}
+                A local password is set. Leave blank to keep it, or enter a new one to change it.
+            {% else %}
+                No local password yet. Set one if you want a non-SSO sign-in option (when local login is enabled).
+            {% endif %}
+        </p>
+        <div class="tabby-form-group">
+            <label for="profile-password">New password</label>
+            <input id="profile-password" type="password" name="password" autocomplete="new-password"
+                   placeholder="Leave blank to keep the current password">
+        </div>
+        <div class="tabby-form-group">
+            <label for="profile-password-confirm">Confirm password</label>
+            <input id="profile-password-confirm" type="password" name="password_confirm"
+                   autocomplete="new-password">
+        </div>
+
+        <div class="tabby-dialog-actions" style="justify-content: flex-start;">
+            <a class="tabby-btn" href="{% url 'portal_home' %}">Back to My Sync</a>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Save profile</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -46,7 +46,7 @@
 		-Server
 	}
 
-	@allowed path /api/* /admin/* /static/*
+	@allowed path / /api/* /admin/* /oidc/* /sync/* /static/*
 	handle @allowed {
 		reverse_proxy tabby:80
 	}

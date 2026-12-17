@@ -1,0 +1,314 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+{% if issued_token %}
+    <div class="tabby-token-alert" style="margin-top: 0;">
+        <h2>
+            {% if issued_token.action == "created" %}
+                Created sync user <em>{{ issued_token.username }}</em> &mdash; copy token now
+            {% else %}
+                New sync token for <em>{{ issued_token.username }}</em> &mdash; shown once
+            {% endif %}
+        </h2>
+        <p class="tabby-hint">
+            Copy this token now. Reloading this page discards it &mdash; only its SHA-256 hash is stored.
+            Server URL: <code>{{ server_url }}</code>
+        </p>
+        <div class="tabby-copy-row">
+            <input id="admin-issued-token" class="tabby-mono-input" type="text" readonly value="{{ issued_token.token }}">
+            <button type="button" class="tabby-btn tabby-btn--primary" data-copy-target="admin-issued-token">
+                Copy token
+            </button>
+        </div>
+    </div>
+{% endif %}
+
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Users</h1>
+            <p class="tabby-subtitle">Provision sync accounts, edit access, and rotate tokens</p>
+        </div>
+        <button type="button" class="tabby-btn tabby-btn--primary" data-dialog-open="create-user-dialog">
+            + New sync user
+        </button>
+    </div>
+
+    <div class="tabby-toolbar">
+        <form class="tabby-search-form" method="get" action="{% url 'portal_admin_users' %}">
+            {% if active_filter != "all" %}
+                <input type="hidden" name="filter" value="{{ active_filter }}">
+            {% endif %}
+            <input class="tabby-search-input" type="search" name="q" value="{{ query }}"
+                   placeholder="Search username, name, or email...">
+            <button type="submit" class="tabby-btn tabby-btn--sm">Search</button>
+            {% if query %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_admin_users' %}">Clear</a>
+            {% endif %}
+        </form>
+
+        <div class="tabby-filter-pills">
+            <a class="tabby-pill{% if active_filter == 'all' %} is-active{% endif %}"
+               href="{% url 'portal_admin_users' %}?filter=all{% if query %}&q={{ query|urlencode }}{% endif %}">
+                All ({{ counts.all }})
+            </a>
+            <a class="tabby-pill{% if active_filter == 'oidc' %} is-active{% endif %}"
+               href="{% url 'portal_admin_users' %}?filter=oidc{% if query %}&q={{ query|urlencode }}{% endif %}">
+                OIDC ({{ counts.oidc }})
+            </a>
+            <a class="tabby-pill{% if active_filter == 'local' %} is-active{% endif %}"
+               href="{% url 'portal_admin_users' %}?filter=local{% if query %}&q={{ query|urlencode }}{% endif %}">
+                Local ({{ counts.local }})
+            </a>
+            <a class="tabby-pill{% if active_filter == 'staff' %} is-active{% endif %}"
+               href="{% url 'portal_admin_users' %}?filter=staff{% if query %}&q={{ query|urlencode }}{% endif %}">
+                Staff ({{ counts.staff }})
+            </a>
+            {% if counts.inactive %}
+                <a class="tabby-pill{% if active_filter == 'inactive' %} is-active{% endif %}"
+                   href="{% url 'portal_admin_users' %}?filter=inactive{% if query %}&q={{ query|urlencode }}{% endif %}">
+                    Disabled ({{ counts.inactive }})
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if users %}
+        <div class="tabby-table-wrap">
+            <table class="tabby-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Auth</th>
+                        <th>Sync</th>
+                        <th>Activity</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                        <tr>
+                            <td>
+                                <strong>{{ u.username }}</strong>
+                                {% if not u.is_active %}
+                                    <span class="tabby-badge tabby-badge--muted">Disabled</span>
+                                {% endif %}
+                                {% if u.first_name or u.last_name %}
+                                    <div class="tabby-hint">{{ u.first_name }} {{ u.last_name }}</div>
+                                {% endif %}
+                                {% if u.email %}
+                                    <div class="tabby-hint">{{ u.email }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.is_superuser %}
+                                    <span class="tabby-badge tabby-badge--accent">Superuser</span>
+                                {% elif u.is_staff %}
+                                    <span class="tabby-badge tabby-badge--accent">Staff</span>
+                                {% else %}
+                                    <span class="tabby-badge tabby-badge--muted">Sync user</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.oidc_sub %}
+                                    <span class="tabby-badge tabby-badge--ok">OIDC</span>
+                                {% elif u.password and u.has_usable_password %}
+                                    <span class="tabby-badge tabby-badge--muted">Local Password</span>
+                                {% else %}
+                                    <span class="tabby-badge tabby-badge--muted">Local Unset</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <a href="{% url 'portal_admin_configs' %}?user={{ u.pk }}">{{ u.config_count }} config{{ u.config_count|pluralize }}</a>
+                                {% if u.active_config %}
+                                    <div class="tabby-hint">Active: {{ u.active_config.name }}</div>
+                                {% else %}
+                                    <div class="tabby-hint">No active config</div>
+                                {% endif %}
+                                {% if u.active_version %}
+                                    <div class="tabby-hint">Tabby {{ u.active_version }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="tabby-hint">
+                                <div>Login: {% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}Never{% endif %}</div>
+                                <div>Joined: {{ u.date_joined|date:"Y-m-d" }}</div>
+                            </td>
+                            <td class="tabby-menu-cell">
+                                {% if not u.is_superuser or is_superuser or show_django_admin %}
+                                <details class="tabby-menu">
+                                    <summary class="tabby-icon-btn tabby-icon-btn--bordered"
+                                             aria-label="Actions for {{ u.username }}"
+                                             title="Actions">&#8943;</summary>
+                                    <div class="tabby-menu-pop">
+                                        {% if not u.is_superuser or is_superuser %}
+                                            <a class="tabby-menu-item"
+                                               href="{% url 'portal_admin_user_detail' u.pk %}">
+                                                Edit user
+                                            </a>
+                                            <button type="button"
+                                                    class="tabby-menu-item"
+                                                    data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"
+                                                    data-confirm-title="Rotate token for {{ u.username }}?"
+                                                    data-confirm-message="This invalidates {{ u.username }}'s existing sync token immediately and shows the new token once."
+                                                    data-confirm-submit="Rotate token">
+                                                Rotate sync token
+                                            </button>
+                                            {% if u.oidc_sub %}
+                                                <button type="button"
+                                                        class="tabby-menu-item"
+                                                        data-confirm-action="{% url 'portal_admin_user_unlink_oidc' u.pk %}"
+                                                        data-confirm-title="Unlink OIDC for {{ u.username }}?"
+                                                        data-confirm-message="Clears the stored OIDC issuer and subject so the account can be re-matched on next SSO login."
+                                                        data-confirm-submit="Unlink OIDC">
+                                                    Unlink OIDC identity
+                                                </button>
+                                            {% endif %}
+                                            {% if u.pk != user_obj.pk %}
+                                                <form method="post" action="{% url 'portal_admin_user_toggle_active' u.pk %}">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="tabby-menu-item">
+                                                        {% if u.is_active %}Disable account{% else %}Enable account{% endif %}
+                                                    </button>
+                                                </form>
+                                                <div class="tabby-menu-sep"></div>
+                                                <button type="button"
+                                                        class="tabby-menu-item tabby-menu-item--danger"
+                                                        data-confirm-action="{% url 'portal_admin_user_delete' u.pk %}"
+                                                        data-confirm-title="Delete user &quot;{{ u.username }}&quot;?"
+                                                        data-confirm-message="This permanently deletes {{ u.username }} and all {{ u.config_count }} stored config{{ u.config_count|pluralize }} belonging to this account."
+                                                        data-confirm-submit="Delete user">
+                                                    Delete user
+                                                </button>
+                                            {% endif %}
+                                        {% endif %}
+                                        {% if show_django_admin %}
+                                            {% if not u.is_superuser or is_superuser %}
+                                                <div class="tabby-menu-sep"></div>
+                                            {% endif %}
+                                            <a class="tabby-menu-item"
+                                               href="{% url 'admin:app_user_change' u.pk %}">
+                                                Open in Django Admin &#8599;
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </details>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="tabby-empty">No users match this filter.</div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_dialogs %}
+<dialog id="create-user-dialog" class="tabby-dialog">
+    <h2>New sync user</h2>
+    <p>
+        Creates a sync-only account with an unusable password and generates a one-time sync token.
+    </p>
+    <form method="post" action="{% url 'portal_admin_user_create' %}">
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="new-user-username">Username</label>
+            <input id="new-user-username" type="text" name="username" required autocomplete="off"
+                   placeholder="alice">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-user-first-name">First name (optional)</label>
+            <input id="new-user-first-name" type="text" name="first_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-user-last-name">Last name (optional)</label>
+            <input id="new-user-last-name" type="text" name="last_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-user-email">Email (optional)</label>
+            <input id="new-user-email" type="email" name="email" autocomplete="off"
+                   placeholder="alice@example.com">
+        </div>
+        <div class="tabby-form-group">
+            <div class="tabby-form-section-label">Access roles</div>
+            <label class="tabby-checkbox-label">
+                <input type="checkbox" name="is_staff" value="1">
+                Staff (manage users, configs, and server status)
+            </label>
+            {% if is_superuser %}
+                <label class="tabby-checkbox-label">
+                    <input type="checkbox" name="is_superuser" value="1">
+                    Superuser (full administrative privileges)
+                </label>
+            {% endif %}
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Create user</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="edit-user-dialog" class="tabby-dialog">
+    <h2 data-edit-user-title>Edit user</h2>
+    <p>Update profile, local password, and Django-style access roles.</p>
+    <form method="post" action="" data-edit-user-form>
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="edit-user-first-name">First name</label>
+            <input id="edit-user-first-name" type="text" name="first_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-last-name">Last name</label>
+            <input id="edit-user-last-name" type="text" name="last_name" autocomplete="off"
+                   maxlength="150">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-email">Email</label>
+            <input id="edit-user-email" type="email" name="email" autocomplete="off"
+                   placeholder="user@example.com">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-password">New password</label>
+            <input id="edit-user-password" type="password" name="password" autocomplete="new-password"
+                   placeholder="Leave blank to keep the current password">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-password-confirm">Confirm password</label>
+            <input id="edit-user-password-confirm" type="password" name="password_confirm"
+                   autocomplete="new-password">
+        </div>
+        <div class="tabby-form-group" data-edit-user-roles>
+            <div class="tabby-form-section-label">Access roles</div>
+            <label class="tabby-checkbox-label">
+                <input id="edit-user-active" type="checkbox" name="is_active" value="1">
+                Active (can sign in and sync)
+            </label>
+            <label class="tabby-checkbox-label">
+                <input id="edit-user-staff" type="checkbox" name="is_staff" value="1">
+                Staff (manage users, configs, and server status)
+            </label>
+            {% if is_superuser %}
+                <label class="tabby-checkbox-label">
+                    <input id="edit-user-superuser" type="checkbox" name="is_superuser" value="1">
+                    Superuser (full administrative privileges)
+                </label>
+            {% endif %}
+            <p class="tabby-hint tabby-form-note" data-edit-user-self-note hidden>
+                Your own Active / Staff / Superuser flags stay locked here so you cannot lock yourself out.
+                Edit another account (for example tabby-admin) to change roles.
+            </p>
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Save changes</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

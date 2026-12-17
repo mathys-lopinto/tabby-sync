@@ -1,0 +1,15 @@
+{% extends "admin/login.html" %}
+
+{% block content %}
+{% if oidc_enabled %}
+<div style="margin-bottom: 1rem;">
+    <a href="{{ oidc_login_url }}"
+       class="tabby-btn tabby-btn--primary tabby-btn--full"
+       id="oidc-login-button">
+        Sign in with {{ oidc_provider_name }}
+    </a>
+    <div class="tabby-divider">or local account</div>
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

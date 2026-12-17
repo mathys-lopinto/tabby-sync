@@ -1,0 +1,144 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<nav class="tabby-breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ back_url }}">{{ back_label }}</a>
+    <span class="tabby-crumb-sep" aria-hidden="true">/</span>
+    <span class="tabby-crumb-current" aria-current="page">{{ config.name }}</span>
+</nav>
+
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div class="tabby-ws-title-wrap">
+            <div class="tabby-ws-title-row" data-inline-rename>
+                {% if is_active %}
+                    <span class="tabby-star is-active" title="Active sync config" aria-label="Active sync config">&#9733;</span>
+                {% elif is_owner %}
+                    <form method="post" action="{% url 'portal_config_set_active' config.pk %}" class="tabby-star-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit"
+                                class="tabby-star is-inactive"
+                                title="Set as active sync config"
+                                aria-label="Set {{ config.name }} as active sync config">&#9734;</button>
+                    </form>
+                {% endif %}
+
+                <div class="tabby-rename-display" data-inline-rename-display>
+                    <h1>{{ config.name }}</h1>
+                    <button type="button"
+                            class="tabby-icon-btn tabby-pencil-btn"
+                            data-inline-rename-open
+                            title="Rename config"
+                            aria-label="Rename config">&#9998;</button>
+                    {% if is_active %}
+                        <span class="tabby-badge tabby-badge--star">Active</span>
+                    {% endif %}
+                    {% if not is_owner %}
+                        <span class="tabby-badge tabby-badge--accent">Owner: {{ config.user.username }}</span>
+                    {% endif %}
+                </div>
+
+                <form method="post"
+                      action="{% url 'portal_config_rename' config.pk %}"
+                      class="tabby-inline-rename-form"
+                      data-inline-rename-form
+                      hidden>
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="text"
+                           name="name"
+                           class="tabby-inline-rename-input"
+                           value="{{ config.name }}"
+                           maxlength="255"
+                           required
+                           aria-label="Config name">
+                    <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm" title="Save name" aria-label="Save name">&#10003;</button>
+                    <button type="button" class="tabby-btn tabby-btn--sm" data-inline-rename-cancel title="Cancel rename" aria-label="Cancel rename">&#10005;</button>
+                </form>
+            </div>
+            <p class="tabby-subtitle">
+                {{ size }} &middot; {{ line_count }} line{{ line_count|pluralize }}
+                {% if config.last_used_with_version %}
+                    &middot; Tabby {{ config.last_used_with_version }}
+                {% endif %}
+                &middot; Created {{ config.created_at|date:"Y-m-d" }}
+                &middot; Modified {{ config.modified_at|date:"Y-m-d H:i" }} UTC
+            </p>
+        </div>
+
+        <div class="tabby-ws-controls">
+            <div class="tabby-seg" role="tablist" aria-label="Config mode">
+                <a class="tabby-seg-item{% if not edit_mode %} is-active{% endif %}"
+                   href="{% url 'portal_config_detail' config.pk %}{% if from_admin %}?from=admin{% endif %}"
+                   role="tab"
+                   aria-selected="{% if not edit_mode %}true{% else %}false{% endif %}">View</a>
+                <a class="tabby-seg-item{% if edit_mode %} is-active{% endif %}"
+                   href="{% url 'portal_config_detail' config.pk %}?mode=edit{% if from_admin %}&from=admin{% endif %}"
+                   role="tab"
+                   aria-selected="{% if edit_mode %}true{% else %}false{% endif %}">Edit</a>
+                {% if can_compare %}
+                    <a class="tabby-seg-item"
+                       href="{% url 'portal_config_diff' %}?left={{ config.pk }}&origin={{ config.pk }}{% if from_admin %}&from=admin{% endif %}"
+                       role="tab"
+                       aria-selected="false">Diff</a>
+                {% endif %}
+            </div>
+
+            {% if not edit_mode %}
+                <div class="tabby-icon-bar">
+                    <button type="button" class="tabby-icon-btn tabby-icon-btn--bordered" data-copy-target="config-yaml" title="Copy YAML">Copy</button>
+                    <a class="tabby-icon-btn tabby-icon-btn--bordered"
+                       href="{% url 'portal_config_download' config.pk %}"
+                       title="Download .yaml"
+                       aria-label="Download .yaml">&#8595;</a>
+                    <details class="tabby-menu">
+                        <summary class="tabby-icon-btn tabby-icon-btn--bordered" aria-label="More config actions" title="More actions">&#8943;</summary>
+                        <div class="tabby-menu-pop">
+                            <button type="button" class="tabby-menu-item" data-inline-rename-open>Rename config</button>
+                            <a class="tabby-menu-item" href="{% url 'portal_config_download' config.pk %}">Download .yaml</a>
+                            <div class="tabby-menu-sep"></div>
+                            <button type="button"
+                                    class="tabby-menu-item tabby-menu-item--danger"
+                                    data-confirm-action="{% url 'portal_config_delete' config.pk %}"
+                                    data-confirm-title="Delete config &quot;{{ config.name }}&quot;?"
+                                    data-confirm-message="This permanently deletes the stored configuration from the server."
+                                    data-confirm-submit="Delete config"
+                                    data-confirm-next="{{ back_url }}">
+                                Delete config
+                            </button>
+                        </div>
+                    </details>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if edit_mode %}
+        <form method="post" action="{% url 'portal_config_edit' config.pk %}">
+            {% csrf_token %}
+            {% if from_admin %}
+                <input type="hidden" name="from" value="admin">
+            {% endif %}
+            <label class="visually-hidden" for="config-yaml-editor">Configuration YAML</label>
+            <textarea id="config-yaml-editor"
+                      name="content"
+                      class="tabby-code-editor"
+                      spellcheck="false"
+                      data-yaml-editor>{{ config.content }}</textarea>
+            <div class="tabby-card-footer">
+                <p class="tabby-hint">Tab = 2 spaces &middot; Ctrl+S to save</p>
+                <div class="tabby-actions">
+                    <a class="tabby-btn tabby-btn--sm"
+                       href="{% url 'portal_config_detail' config.pk %}{% if from_admin %}?from=admin{% endif %}">
+                        Cancel
+                    </a>
+                    <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm">Save changes</button>
+                </div>
+            </div>
+        </form>
+    {% else %}
+        <pre id="config-yaml" class="tabby-code">{{ highlighted_yaml }}</pre>
+    {% endif %}
+</section>
+{% endblock %}

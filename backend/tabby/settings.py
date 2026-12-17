@@ -144,6 +144,7 @@ if _env_bool("SECURE_COOKIES", False):
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "public"
 TABBY_DEFAULT_PALETTE = _env_str("TABBY_DEFAULT_PALETTE", "tabby")
+WEB_UI_ENABLED = _env_bool("WEB_UI_ENABLED", False)
 
 # ---- OpenID Connect (opt-in; completely inactive when OIDC_ENABLED is False) ----
 OIDC_ENABLED = _env_bool("OIDC_ENABLED", False)
@@ -195,5 +196,7 @@ if OIDC_ENABLED:
     AUTHENTICATION_BACKENDS = ["tabby.app.oidc.TabbyOIDCBackend"]
     if not OIDC_ONLY_LOGIN:
         AUTHENTICATION_BACKENDS.append("django.contrib.auth.backends.ModelBackend")
-    LOGIN_REDIRECT_URL = "/admin/"
+    LOGIN_REDIRECT_URL = "/sync/" if WEB_UI_ENABLED else "/admin/"
     LOGOUT_REDIRECT_URL = "/oidc/logged-out/"
+elif WEB_UI_ENABLED:
+    LOGIN_REDIRECT_URL = "/sync/"

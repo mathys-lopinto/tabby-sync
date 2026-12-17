@@ -1,0 +1,85 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>All Synced Configs</h1>
+            <p class="tabby-subtitle">Inspect, download, or clean up Tabby configs across all users</p>
+        </div>
+        <span class="tabby-badge tabby-badge--muted">{{ total_count }} total</span>
+    </div>
+
+    <div class="tabby-toolbar">
+        <form class="tabby-search-form" method="get" action="{% url 'portal_admin_configs' %}">
+            <input class="tabby-search-input" type="search" name="q" value="{{ query }}"
+                   placeholder="Search config name or owner...">
+            <select class="tabby-search-input" name="user" style="flex: 0 0 auto; max-width: 200px;"
+                    aria-label="Filter by owner">
+                <option value="">All users</option>
+                {% for owner in owners %}
+                    <option value="{{ owner.pk }}"{% if selected_owner == owner.pk %} selected{% endif %}>
+                        {{ owner.username }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="tabby-btn tabby-btn--sm">Filter</button>
+            {% if query or selected_owner %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_admin_configs' %}">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if config_rows %}
+        <div class="tabby-table-wrap">
+            <table class="tabby-table">
+                <thead>
+                    <tr>
+                        <th>Config</th>
+                        <th>Owner</th>
+                        <th>Tabby Version</th>
+                        <th>Size</th>
+                        <th>Updated</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in config_rows %}
+                        <tr>
+                            <td>
+                                <strong>{{ row.obj.name }}</strong>
+                                {% if row.is_active %}
+                                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ row.obj.user.username }}</td>
+                            <td class="tabby-hint">{{ row.obj.last_used_with_version|default:"—" }}</td>
+                            <td class="tabby-hint">{{ row.size }}</td>
+                            <td class="tabby-hint">{{ row.obj.modified_at|timesince }} ago</td>
+                            <td>
+                                <div class="tabby-table-actions">
+                                    <a class="tabby-btn tabby-btn--sm"
+                                       href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">View</a>
+                                    <a class="tabby-btn tabby-btn--sm"
+                                       href="{% url 'portal_config_download' row.obj.pk %}">Download</a>
+                                    <button type="button"
+                                            class="tabby-btn tabby-btn--danger tabby-btn--sm"
+                                            data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
+                                            data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
+                                            data-confirm-message="Permanently delete {{ row.obj.user.username }}'s stored config &quot;{{ row.obj.name }}&quot;?"
+                                            data-confirm-submit="Delete config"
+                                            data-confirm-next="{{ request.get_full_path }}">
+                                        Delete
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="tabby-empty">No synced configs found.</div>
+    {% endif %}
+</section>
+{% endblock %}

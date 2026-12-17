@@ -1,0 +1,130 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+{% if token %}
+    <div class="tabby-token-alert" style="margin-top: 0;">
+        <h2>New sync token &mdash; shown once</h2>
+        <p class="tabby-hint">
+            Copy this token now. Reloading this page discards it &mdash; only its SHA-256 hash is stored.
+        </p>
+        <div class="tabby-copy-row">
+            <input id="sync-token" class="tabby-mono-input" type="text" readonly value="{{ token }}">
+            <button type="button" class="tabby-btn tabby-btn--primary" data-copy-target="sync-token">
+                Copy token
+            </button>
+        </div>
+    </div>
+{% endif %}
+
+<div class="tabby-portal-grid">
+    <!-- Connection & Token -->
+    <section class="tabby-portal-card">
+        <div class="tabby-card-head">
+            <div>
+                <h1>Connection &amp; Token</h1>
+                <p class="tabby-subtitle">Tabby Desktop config sync credentials</p>
+            </div>
+            <div class="tabby-badges">
+                {% if has_token %}
+                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
+                {% else %}
+                    <span class="tabby-badge tabby-badge--muted">No Token</span>
+                {% endif %}
+                {% if oidc_linked %}
+                    <span class="tabby-badge tabby-badge--accent">OIDC &middot; {{ oidc_provider_name }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <label class="tabby-field-label" for="sync-server-url">Sync Server URL</label>
+        <div class="tabby-copy-row">
+            <input id="sync-server-url" class="tabby-mono-input" type="text" readonly value="{{ server_url }}">
+            <button type="button" class="tabby-btn" data-copy-target="sync-server-url">Copy</button>
+        </div>
+
+        <label class="tabby-field-label" for="sync-token-masked">Sync Token (SHA-256 hashed)</label>
+        <div class="tabby-copy-row" style="margin-bottom: 0;">
+            <input id="sync-token-masked" class="tabby-mono-input" type="text" readonly disabled
+                   value="••••••••••••••••••••••••••••••••">
+            <button type="button"
+                    class="tabby-btn tabby-btn--danger"
+                    data-confirm-action="{% url 'portal_regenerate_token' %}"
+                    data-confirm-title="Regenerate sync token?"
+                    data-confirm-message="Your current token will stop working immediately. Every Tabby desktop client using it will need the new token."
+                    data-confirm-submit="Rotate token">
+                Rotate
+            </button>
+        </div>
+
+        <details class="tabby-setup-guide" open>
+            <summary>Tabby Desktop Setup</summary>
+            <ol>
+                <li>Open <strong>Settings &rarr; Config sync</strong> in Tabby Desktop.</li>
+                <li>Paste the <strong>Sync Server URL</strong> above and your sync token.</li>
+                <li>Enable auto-sync or click <strong>Sync now</strong> to push/pull configs.</li>
+            </ol>
+        </details>
+    </section>
+
+    <!-- My Synced Configs -->
+    <section class="tabby-portal-card">
+        <div class="tabby-card-head">
+            <div>
+                <h1>My Synced Configs</h1>
+                <p class="tabby-subtitle">
+                    {{ config_count }} config{{ config_count|pluralize }} stored for <strong>{{ user_obj.username }}</strong>
+                </p>
+            </div>
+        </div>
+
+        {% if config_rows %}
+            <div class="tabby-cfg-list">
+                {% for row in config_rows %}
+                    <article class="tabby-cfg-item{% if row.is_active %} is-active{% endif %}">
+                        <div class="tabby-cfg-top">
+                            <span class="tabby-cfg-name">
+                                {{ row.obj.name }}
+                                {% if row.is_active %}
+                                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
+                                {% endif %}
+                            </span>
+                            <span class="tabby-hint">{{ row.size }}</span>
+                        </div>
+                        <div class="tabby-cfg-meta">
+                            {% if row.obj.last_used_with_version %}
+                                <span>Tabby {{ row.obj.last_used_with_version }}</span>
+                            {% endif %}
+                            <span>Updated {{ row.obj.modified_at|timesince }} ago</span>
+                        </div>
+                        <div class="tabby-actions">
+                            {% if not row.is_active %}
+                                <form method="post" action="{% url 'portal_config_set_active' row.obj.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
+                                </form>
+                            {% endif %}
+                            <a class="tabby-btn tabby-btn--sm{% if row.is_active %} tabby-btn--primary{% endif %}"
+                               href="{% url 'portal_config_detail' row.obj.pk %}">View YAML</a>
+                            <a class="tabby-btn tabby-btn--sm"
+                               href="{% url 'portal_config_download' row.obj.pk %}">Download .yaml</a>
+                            <button type="button"
+                                    class="tabby-btn tabby-btn--danger tabby-btn--sm"
+                                    data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
+                                    data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
+                                    data-confirm-message="This permanently removes this stored config from Tabby Sync. Local files on your machines are unaffected."
+                                    data-confirm-submit="Delete config"
+                                    data-confirm-next="{% url 'portal_home' %}">
+                                Delete
+                            </button>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="tabby-empty">
+                No synced configs yet. Connect Tabby Desktop using the Server URL and your sync token to upload your first config.
+            </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

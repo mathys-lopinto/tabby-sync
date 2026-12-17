@@ -314,10 +314,17 @@ class TabbyOIDCAuthenticationCallbackView(OIDCAuthenticationCallbackView):
     @property
     def success_url(self):
         next_url = self.request.session.pop("oidc_login_next", None)
+        fallback_non_staff = (
+            reverse("portal_home")
+            if getattr(settings, "WEB_UI_ENABLED", False)
+            else reverse("oidc_self_service_token")
+        )
         if next_url and _is_safe_redirect_url(self.request, next_url):
             if next_url.startswith("/admin") and not self.user.is_staff:
-                return reverse("oidc_self_service_token")
+                return fallback_non_staff
             return next_url
+        if getattr(settings, "WEB_UI_ENABLED", False):
+            return reverse("portal_home")
         if self.user.is_staff:
             return resolve_url(self.get_settings("LOGIN_REDIRECT_URL", "/admin/"))
         return reverse("oidc_self_service_token")
@@ -425,6 +432,9 @@ def self_service_token_view(request):
         return HttpResponseRedirect(
             f"{init_url}?{urlencode({REDIRECT_FIELD_NAME: request.get_full_path()})}"
         )
+
+    if getattr(settings, "WEB_UI_ENABLED", False):
+        return HttpResponseRedirect(reverse("portal_home"))
 
     token = request.session.pop("self_service_sync_token", None)
     user_configs = list(request.user.configs.order_by("-modified_at"))

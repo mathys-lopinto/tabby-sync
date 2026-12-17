@@ -19,6 +19,14 @@ if settings.OIDC_ENABLED:
         path("admin/logout/", oidc_admin_logout_view, name="oidc_admin_logout"),
     ]
 
+if settings.WEB_UI_ENABLED:
+    from .app.portal import portal_root_redirect
+
+    urlpatterns += [
+        path("", portal_root_redirect, name="portal_root"),
+        path("sync/", include("tabby.app.portal_urls")),
+    ]
+
 urlpatterns += [
     path("admin/", admin.site.urls),
 ]

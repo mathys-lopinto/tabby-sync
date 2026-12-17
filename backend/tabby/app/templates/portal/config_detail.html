@@ -1,0 +1,54 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<a class="tabby-back-link" href="{{ back_url }}">&larr; {{ back_label }}</a>
+
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1 style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                {{ config.name }}
+                {% if is_active %}
+                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
+                {% endif %}
+                {% if not is_owner %}
+                    <span class="tabby-badge tabby-badge--accent">Owner: {{ config.user.username }}</span>
+                {% endif %}
+            </h1>
+            <p class="tabby-subtitle">
+                {{ size }} &middot; {{ line_count }} line{{ line_count|pluralize }}
+                {% if config.last_used_with_version %}
+                    &middot; Tabby {{ config.last_used_with_version }}
+                {% endif %}
+                &middot; Modified {{ config.modified_at|date:"Y-m-d H:i" }} UTC
+            </p>
+        </div>
+        <div class="tabby-actions">
+            {% if is_owner and not is_active %}
+                <form method="post" action="{% url 'portal_config_set_active' config.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
+                </form>
+            {% endif %}
+            <button type="button" class="tabby-btn tabby-btn--primary tabby-btn--sm" data-copy-target="config-yaml">
+                Copy YAML
+            </button>
+            <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_download' config.pk %}">
+                Download .yaml
+            </a>
+            <button type="button"
+                    class="tabby-btn tabby-btn--danger tabby-btn--sm"
+                    data-confirm-action="{% url 'portal_config_delete' config.pk %}"
+                    data-confirm-title="Delete config &quot;{{ config.name }}&quot;?"
+                    data-confirm-message="This permanently deletes the stored configuration from the server."
+                    data-confirm-submit="Delete config"
+                    data-confirm-next="{{ back_url }}">
+                Delete
+            </button>
+        </div>
+    </div>
+
+    <pre id="config-yaml" class="tabby-code">{{ config.content }}</pre>
+</section>
+{% endblock %}

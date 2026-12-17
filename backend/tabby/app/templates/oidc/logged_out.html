@@ -13,7 +13,7 @@
     </p>
     <div class="tabby-actions tabby-actions--center">
         <a class="tabby-btn tabby-btn--primary tabby-btn--full"
-           href="{% url 'oidc_authentication_init' %}?next=/admin/">
+           href="{% url 'oidc_authentication_init' %}">
             Sign in with {{ oidc_provider_name }}
         </a>
         {% if not oidc_only_login %}

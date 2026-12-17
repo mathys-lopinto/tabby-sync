@@ -11,7 +11,12 @@ from .models import Config, User
 admin.site.site_header = "Tabby Sync"
 admin.site.site_title = "Tabby Sync"
 admin.site.index_title = "Administration"
-admin.site.site_url = "/oidc/token/" if getattr(settings, "OIDC_ENABLED", False) else None
+if getattr(settings, "WEB_UI_ENABLED", False):
+    admin.site.site_url = "/sync/"
+elif getattr(settings, "OIDC_ENABLED", False):
+    admin.site.site_url = "/oidc/token/"
+else:
+    admin.site.site_url = None
 
 
 class SyncUserAdmin(UserAdmin):

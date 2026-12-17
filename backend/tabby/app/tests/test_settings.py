@@ -208,3 +208,33 @@ def test_default_palette_setting(monkeypatch):
         TABBY_DEFAULT_PALETTE="nord",
     )
     assert s2.TABBY_DEFAULT_PALETTE == "nord"
+
+
+def test_web_ui_enabled_setting(monkeypatch):
+    s_off = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        WEB_UI_ENABLED=None,
+        OIDC_ENABLED=None,
+    )
+    assert s_off.WEB_UI_ENABLED is False
+
+    s_on = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        WEB_UI_ENABLED="True",
+        OIDC_ENABLED="False",
+    )
+    assert s_on.WEB_UI_ENABLED is True
+    assert s_on.LOGIN_REDIRECT_URL == "/sync/"
+
+    s_both = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        WEB_UI_ENABLED="True",
+        OIDC_ENABLED="True",
+    )
+    assert s_both.LOGIN_REDIRECT_URL == "/sync/"

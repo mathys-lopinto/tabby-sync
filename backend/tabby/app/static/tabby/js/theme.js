@@ -28,10 +28,13 @@
         applyPalette(getDefaultPalette());
     }
 
-    function copyText(input, button) {
-        if (!input) return;
-        input.focus();
-        input.select();
+    function copyText(target, button) {
+        if (!target) return;
+        var text = typeof target.value === "string" ? target.value : target.textContent;
+        if (typeof target.select === "function") {
+            target.focus();
+            target.select();
+        }
 
         var original = button.getAttribute("data-original-label") || button.textContent.trim();
         button.setAttribute("data-original-label", original);
@@ -43,15 +46,46 @@
             }, 1800);
         }
 
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(input.value).then(markCopied, function () {
-                document.execCommand("copy");
-                markCopied();
-            });
-        } else {
+        function fallbackCopy() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
             document.execCommand("copy");
+            document.body.removeChild(ta);
             markCopied();
         }
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(markCopied, fallbackCopy);
+        } else {
+            fallbackCopy();
+        }
+    }
+
+    function openConfirmDialog(trigger) {
+        var dialog = document.getElementById("tabby-confirm-dialog");
+        if (!dialog || typeof dialog.showModal !== "function") return;
+        var title = trigger.getAttribute("data-confirm-title") || "Confirm action";
+        var message = trigger.getAttribute("data-confirm-message") || "Are you sure?";
+        var action = trigger.getAttribute("data-confirm-action");
+        var submitLabel = trigger.getAttribute("data-confirm-submit") || "Confirm";
+        var nextUrl = trigger.getAttribute("data-confirm-next") || "";
+
+        var titleEl = dialog.querySelector("[data-dialog-title]");
+        var msgEl = dialog.querySelector("[data-dialog-message]");
+        var formEl = dialog.querySelector("[data-dialog-form]");
+        var submitEl = dialog.querySelector("[data-dialog-submit]");
+        var nextEl = dialog.querySelector("[data-dialog-next]");
+
+        if (titleEl) titleEl.textContent = title;
+        if (msgEl) msgEl.textContent = message;
+        if (formEl && action) formEl.setAttribute("action", action);
+        if (submitEl) submitEl.textContent = submitLabel;
+        if (nextEl) nextEl.value = nextUrl;
+        dialog.showModal();
     }
 
     document.addEventListener("DOMContentLoaded", function () {
@@ -83,6 +117,12 @@
                 if (dialog && typeof dialog.showModal === "function") {
                     dialog.showModal();
                 }
+                return;
+            }
+
+            var confirmBtn = event.target.closest("[data-confirm-action]");
+            if (confirmBtn) {
+                openConfirmDialog(confirmBtn);
                 return;
             }
 

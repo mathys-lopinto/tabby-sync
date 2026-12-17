@@ -813,6 +813,11 @@ body.login #container {
 
 /* ================= UNIFIED PORTAL APP SHELL ================= */
 
+.tabby-portal-body,
+.tabby-portal-body * {
+    box-sizing: border-box;
+}
+
 .tabby-portal-body {
     margin: 0;
     min-height: 100vh;
@@ -821,6 +826,7 @@ body.login #container {
     font-family: var(--font-family-primary, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
     font-size: 0.9rem;
     line-height: 1.5;
+    overflow-x: hidden;
 }
 
 .visually-hidden {
@@ -979,9 +985,13 @@ body.login #container {
 
 .tabby-portal-grid {
     display: grid;
-    grid-template-columns: minmax(300px, 0.92fr) minmax(320px, 1.18fr);
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
     gap: 1.25rem;
     align-items: start;
+}
+
+.tabby-portal-grid > * {
+    min-width: 0;
 }
 
 .tabby-flash-list {
@@ -1275,5 +1285,170 @@ body.login #container {
 
     .tabby-shell-inner {
         padding: 0.65rem 0.85rem;
+    }
+}
+
+/* ================= YAML SYNTAX TINTING ================= */
+
+.tok-k { color: #0369a1; font-weight: 600; }
+.tok-s { color: #15803d; }
+.tok-n { color: #b45309; }
+.tok-c { color: var(--tabby-muted); font-style: italic; }
+.tok-p { color: var(--tabby-muted); }
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .tok-k { color: #7dd3fc; }
+    html:not([data-theme="light"]) .tok-s { color: #86efac; }
+    html:not([data-theme="light"]) .tok-n { color: #fcd34d; }
+}
+
+html[data-theme="dark"] .tok-k { color: #7dd3fc; }
+html[data-theme="dark"] .tok-s { color: #86efac; }
+html[data-theme="dark"] .tok-n { color: #fcd34d; }
+
+/* ================= CONFIG DIFF & SERVER STATUS ================= */
+
+.tabby-badge--danger {
+    background: var(--tabby-danger-bg);
+    color: var(--tabby-danger);
+    border: 1px solid var(--tabby-danger-border);
+}
+
+.tabby-diff-selectors {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.tabby-diff-selectors select {
+    flex: 1;
+    min-width: 160px;
+}
+
+.tabby-diff-view {
+    border: 1px solid var(--tabby-border);
+    border-radius: 8px;
+    background: var(--tabby-surface-alt);
+    font-family: var(--font-family-monospace, ui-monospace, Consolas, monospace);
+    font-size: 0.8rem;
+    line-height: 1.55;
+    overflow-x: auto;
+    max-height: 70vh;
+}
+
+.tabby-diff-line {
+    padding: 0.1rem 0.9rem;
+    white-space: pre;
+}
+
+.tabby-diff-line--add {
+    background: var(--tabby-ok-bg);
+    color: var(--tabby-ok);
+}
+
+.tabby-diff-line--del {
+    background: var(--tabby-danger-bg);
+    color: var(--tabby-danger);
+}
+
+.tabby-diff-line--hunk {
+    background: var(--tabby-accent-soft);
+    color: var(--tabby-accent);
+    font-weight: 600;
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+}
+
+.tabby-diff-line--ctx {
+    color: var(--tabby-muted);
+}
+
+.tabby-kv-list {
+    margin: 0;
+    padding: 0;
+}
+
+.tabby-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--tabby-hairline);
+    font-size: 0.86rem;
+}
+
+.tabby-kv-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.tabby-kv-row dt {
+    color: var(--tabby-muted);
+    font-weight: 500;
+}
+
+.tabby-kv-row dd {
+    margin: 0;
+    color: var(--tabby-text);
+    font-weight: 600;
+    text-align: right;
+}
+
+/* ================= MOBILE DRAWER NAVIGATION ================= */
+
+.tabby-menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--tabby-radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--tabby-header-fg);
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.tabby-mobile-drawer {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--tabby-header-bg);
+    padding: 0.75rem 1rem 1rem;
+}
+
+.tabby-mobile-drawer[hidden] {
+    display: none;
+}
+
+.tabby-mobile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.tabby-mobile-nav .tabby-nav-tab {
+    padding: 0.55rem 0.75rem;
+}
+
+.tabby-mobile-footer {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+@media (max-width: 760px) {
+    .tabby-desktop-only {
+        display: none !important;
+    }
+
+    .tabby-menu-toggle {
+        display: inline-flex;
     }
 }

@@ -257,7 +257,7 @@ If you run a custom reverse proxy instead of the bundled `caddy/Caddyfile`, forw
 | `OIDC_SUPERUSER_GROUPS` | *(empty)* | Comma-separated groups granted `is_superuser` (implies `is_staff`). When empty, `is_superuser` is left untouched. |
 | `OIDC_PROVIDER_LOGOUT` | `True` if `OIDC_END_SESSION_ENDPOINT` set, else `False` | Also redirect to the provider's `end_session_endpoint` (with `id_token_hint`) on logout. |
 | `OIDC_REDIRECT_ALLOWED_HOSTS` | *(current host only)* | Optional comma-separated extra hostnames allowed in post-login redirects. |
-| `WEB_UI_ENABLED` | `False` | Enable the unified server-rendered web portal at `/sync/` (redirects `/` → `/sync/`) with **My Sync**, YAML Config Inspector/download, and staff **Users** & **All Configs** views. |
+| `WEB_UI_ENABLED` | `False` | Enable the unified server-rendered web portal at `/sync/` (redirects `/` → `/sync/`) with **My Sync**, YAML Config Inspector/rename/diff/download, and staff **Users**, **All Configs**, and **Server Status** views. |
 | `TABBY_DEFAULT_PALETTE` | `tabby` | Default UI color palette (`tabby`, `swiss`, or `nord`). Users can switch palettes and Light/Dark/Auto mode from the header. |
 
 ### Account linking & self-service token page

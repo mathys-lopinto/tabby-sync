@@ -7,7 +7,12 @@
             <h1>All Synced Configs</h1>
             <p class="tabby-subtitle">Inspect, download, or clean up Tabby configs across all users</p>
         </div>
-        <span class="tabby-badge tabby-badge--muted">{{ total_count }} total</span>
+        <div class="tabby-actions">
+            <span class="tabby-badge tabby-badge--muted">{{ total_count }} total</span>
+            {% if can_compare %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_diff' %}?from=admin">Compare configs</a>
+            {% endif %}
+        </div>
     </div>
 
     <div class="tabby-toolbar">

@@ -5,7 +5,12 @@ import pytest
 from django.urls import clear_url_caches
 
 from tabby.app.models import Config, User, hash_token
-from tabby.app.portal import format_size, safe_download_filename
+from tabby.app.portal import (
+    build_config_diff,
+    format_size,
+    highlight_yaml,
+    safe_download_filename,
+)
 
 
 @pytest.fixture
@@ -59,6 +64,29 @@ class TestPortalHelpers:
         assert safe_download_filename("my.yml") == "my.yml"
         assert safe_download_filename("../../etc/passwd") == "etc-passwd.yaml"
         assert safe_download_filename("   ") == "config.yaml"
+
+    def test_highlight_yaml_tints_and_escapes_xss(self):
+        assert highlight_yaml("") == ""
+        sample = (
+            "# top comment\n"
+            "version: 7 # inline\n"
+            "auto: true\n"
+            "profiles:\n"
+            "  - name: <script>alert(1)</script>\n"
+            "  - plain-item\n"
+            "empty: []\n"
+            "plain text line"
+        )
+        rendered = str(highlight_yaml(sample))
+        assert '<span class="tok-c"># top comment</span>' in rendered
+        assert '<span class="tok-k">version</span>' in rendered
+        assert '<span class="tok-n">7</span>' in rendered
+        assert '<span class="tok-c"># inline</span>' in rendered
+        assert '<span class="tok-n">true</span>' in rendered
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
+        assert "<script>" not in rendered
+        assert '<span class="tok-s">plain-item</span>' in rendered
+        assert '<span class="tok-p">[]</span>' in rendered
 
 
 @pytest.mark.django_db
@@ -183,6 +211,69 @@ class TestMySyncHomeAndConfigs:
         user.refresh_from_db()
         assert user.active_config is None
 
+    def test_rename_config_validation_and_scoping(
+        self, client, user, other_user, config, portal_enabled
+    ):
+        other_cfg = Config.objects.create(user=other_user, name="bobs-box", content="x: 1\n")
+        client.force_login(user)
+
+        # Empty and overly long names rejected.
+        r_empty = client.post(
+            f"/sync/configs/{config.pk}/rename/", data={"name": "   "}, follow=True
+        )
+        assert b"cannot be empty" in r_empty.content
+        r_long = client.post(
+            f"/sync/configs/{config.pk}/rename/", data={"name": "a" * 256}, follow=True
+        )
+        assert b"255 characters" in r_long.content
+
+        # Valid rename persists.
+        r_ok = client.post(
+            f"/sync/configs/{config.pk}/rename/", data={"name": "work-laptop"}, follow=True
+        )
+        assert r_ok.status_code == 200
+        config.refresh_from_db()
+        assert config.name == "work-laptop"
+
+        # Cannot rename another user's config.
+        assert (
+            client.post(
+                f"/sync/configs/{other_cfg.pk}/rename/", data={"name": "stolen"}
+            ).status_code
+            == 404
+        )
+
+    def test_config_diff_between_own_configs_and_isolation(
+        self, client, user, other_user, portal_enabled
+    ):
+        c1 = Config.objects.create(user=user, name="laptop", content="version: 7\ntheme: dark\n")
+        c2 = Config.objects.create(user=user, name="desktop", content="version: 7\ntheme: light\n")
+        other_cfg = Config.objects.create(user=other_user, name="bob-secret", content="secret: 1\n")
+        client.force_login(user)
+
+        r = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}")
+        assert r.status_code == 200
+        html = r.content.decode()
+        assert "+1 added" in html
+        assert "-1 removed" in html
+        assert "-theme: dark" in html
+        assert "+theme: light" in html
+        assert "bob-secret" not in html
+
+        # Identical configs report identical.
+        c2.content = c1.content
+        c2.save()
+        r_same = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}")
+        assert b"Identical" in r_same.content
+
+        # Helper unit check.
+        rows, added, removed = build_config_diff(c1, other_cfg)
+        assert added > 0 and removed > 0 and rows
+
+        # Non-staff passing another user's ID cannot view it.
+        r_idor = client.get(f"/sync/configs/diff/?left={c1.pk}&right={other_cfg.pk}")
+        assert b"secret: 1" not in r_idor.content
+
 
 @pytest.mark.django_db
 class TestPortalStaffViews:
@@ -294,11 +385,12 @@ class TestPortalStaffViews:
         assert b"desktop-bob" in r_filtered.content
         assert b"laptop" not in r_filtered.content
 
-        # Staff can inspect and delete another user's config.
+        # Staff can inspect (YAML-tinted) and delete another user's config.
         r_view = client.get(f"/sync/configs/{other_cfg.pk}/?from=admin")
         assert r_view.status_code == 200
         assert b"Back to All Configs" in r_view.content
-        assert b"k: v" in r_view.content
+        assert b'<span class="tok-k">k</span>' in r_view.content
+        assert b'<span class="tok-s">v</span>' in r_view.content
 
         r_del = client.post(
             f"/sync/configs/{other_cfg.pk}/delete/",
@@ -307,3 +399,33 @@ class TestPortalStaffViews:
         assert r_del.status_code == 302
         assert r_del.url == "/sync/admin/configs/"
         assert not Config.objects.filter(pk=other_cfg.pk).exists()
+
+    def test_staff_status_dashboard_and_non_staff_403(self, client, user, config, portal_with_oidc):
+        portal_with_oidc.OIDC_RP_CLIENT_SECRET = "super-secret-client-value"
+        client.force_login(user)
+        assert client.get("/sync/admin/status/").status_code == 403
+
+        staff = self._staff()
+        client.force_login(staff)
+        r = client.get("/sync/admin/status/")
+        assert r.status_code == 200
+        html = r.content.decode()
+        assert "Healthy" in html
+        assert "SQLite" in html
+        assert "OIDC only" in html
+        assert "Authentik" in html
+        assert 'id="tabby-mobile-drawer"' in html
+        assert "data-mobile-menu-toggle" in html
+        # Secrets must never appear on the status page.
+        assert "super-secret-client-value" not in html
+
+    def test_staff_can_diff_configs_across_users(self, client, user, other_user, portal_enabled):
+        staff = self._staff()
+        c1 = Config.objects.create(user=user, name="a-box", content="x: 1\n")
+        c2 = Config.objects.create(user=other_user, name="b-box", content="x: 2\n")
+        client.force_login(staff)
+
+        r = client.get(f"/sync/configs/diff/?from=admin&left={c1.pk}&right={c2.pk}")
+        assert r.status_code == 200
+        assert b"Back to All Configs" in r.content
+        assert b"+x: 2" in r.content

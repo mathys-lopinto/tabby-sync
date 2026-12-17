@@ -1,0 +1,124 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<div class="tabby-stats" style="margin-top: 0;">
+    <div class="tabby-stat">
+        <div class="tabby-stat-label">Service Health</div>
+        <div class="tabby-stat-value" style="color: var(--tabby-ok);">&bull; Healthy</div>
+        <div class="tabby-stat-sub">{{ db_engine }} ping {{ db_latency_ms }} ms</div>
+    </div>
+    <div class="tabby-stat">
+        <div class="tabby-stat-label">Users</div>
+        <div class="tabby-stat-value">{{ total_users }} total</div>
+        <div class="tabby-stat-sub">{{ active_users }} active &middot; {{ staff_users }} staff &middot; {{ oidc_linked_users }} OIDC</div>
+    </div>
+    <div class="tabby-stat">
+        <div class="tabby-stat-label">Synced Configs</div>
+        <div class="tabby-stat-value">{{ total_configs }} stored</div>
+        <div class="tabby-stat-sub">{{ total_config_size }} total payload</div>
+    </div>
+    <div class="tabby-stat">
+        <div class="tabby-stat-label">Latest Sync</div>
+        <div class="tabby-stat-value">
+            {% if last_sync_at %}{{ last_sync_at|timesince }} ago{% else %}Never{% endif %}
+        </div>
+        <div class="tabby-stat-sub">Auth: {{ auth_mode }}</div>
+    </div>
+</div>
+
+<div class="tabby-portal-grid">
+    <section class="tabby-portal-card">
+        <div class="tabby-card-head">
+            <div>
+                <h1>Authentication &amp; OIDC</h1>
+                <p class="tabby-subtitle">Active identity provider and access settings</p>
+            </div>
+            <span class="tabby-badge {% if oidc_enabled %}tabby-badge--ok{% else %}tabby-badge--muted{% endif %}">
+                {{ auth_mode }}
+            </span>
+        </div>
+
+        <dl class="tabby-kv-list">
+            <div class="tabby-kv-row">
+                <dt>OIDC SSO</dt>
+                <dd>{% if oidc_enabled %}Enabled ({{ oidc_provider_name }}){% else %}Disabled{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Admin login policy</dt>
+                <dd>{% if oidc_enabled and oidc_only %}OIDC only (password POST disabled){% elif oidc_enabled %}Hybrid (OIDC + Local){% else %}Local password{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>PKCE (S256)</dt>
+                <dd>{% if oidc_enabled and oidc_pkce %}Enabled{% elif oidc_enabled %}Disabled{% else %}&mdash;{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Account mapping</dt>
+                <dd>{% if oidc_enabled %}<code>{{ oidc_match_claim }}</code> &rarr; <code>{{ oidc_user_field }}</code>{% else %}&mdash;{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Auto-create users</dt>
+                <dd>{% if oidc_enabled and oidc_create_user %}Enabled{% elif oidc_enabled %}Off (existing users only){% else %}&mdash;{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Provider logout (SLO)</dt>
+                <dd>{% if oidc_enabled and oidc_provider_logout %}Enabled{% elif oidc_enabled %}Local only{% else %}&mdash;{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Group role sync</dt>
+                <dd>{% if oidc_enabled and oidc_group_sync %}Configured{% elif oidc_enabled %}Off{% else %}&mdash;{% endif %}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="tabby-portal-card">
+        <div class="tabby-card-head">
+            <div>
+                <h1>Runtime &amp; Security</h1>
+                <p class="tabby-subtitle">Backend stack and security posture</p>
+            </div>
+            {% if debug_mode %}
+                <span class="tabby-badge tabby-badge--danger">DEBUG ON</span>
+            {% else %}
+                <span class="tabby-badge tabby-badge--ok">Production</span>
+            {% endif %}
+        </div>
+
+        <dl class="tabby-kv-list">
+            <div class="tabby-kv-row">
+                <dt>Database engine</dt>
+                <dd>{{ db_engine }}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Secure cookies</dt>
+                <dd>
+                    {% if secure_cookies %}
+                        <span class="tabby-badge tabby-badge--ok">Enabled (HTTPS only)</span>
+                    {% else %}
+                        <span class="tabby-badge tabby-badge--muted">Off (HTTP dev)</span>
+                    {% endif %}
+                </dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Debug mode</dt>
+                <dd>{% if debug_mode %}True{% else %}False{% endif %}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Default palette</dt>
+                <dd><code>{{ default_palette }}</code></dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Python</dt>
+                <dd>{{ python_version }}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Django</dt>
+                <dd>{{ django_version }}</dd>
+            </div>
+            <div class="tabby-kv-row">
+                <dt>Health endpoint</dt>
+                <dd><a href="/api/health">/api/health</a></dd>
+            </div>
+        </dl>
+    </section>
+</div>
+{% endblock %}

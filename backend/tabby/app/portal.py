@@ -1,17 +1,24 @@
+import difflib
 import re
+import sys
+import time
 from functools import wraps
 from urllib.parse import urlencode
 
+import django
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Q
+from django.db import connection
+from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -19,10 +26,18 @@ from .models import Config, User
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _USERNAME_VALIDATOR = UnicodeUsernameValidator()
+_YAML_KV_RE = re.compile(r"^(\s*(?:-\s+)?)([A-Za-z0-9_.-]+)(\s*:\s*)(.*)$")
+_YAML_SCALAR_NUM_BOOL_RE = re.compile(
+    r"^(?:true|false|null|~|-?\d+(?:\.\d+)?)$",
+    re.IGNORECASE,
+)
 
 
 def format_size(content: str) -> str:
-    size = len((content or "").encode("utf-8"))
+    return format_bytes(len((content or "").encode("utf-8")))
+
+
+def format_bytes(size: int) -> str:
     if size < 1024:
         return f"{size} B"
     if size < 1024 * 1024:
@@ -37,6 +52,109 @@ def safe_download_filename(name: str) -> str:
     if not cleaned.lower().endswith((".yaml", ".yml")):
         cleaned = f"{cleaned}.yaml"
     return cleaned[:100]
+
+
+def _tint_yaml_value(raw_val: str) -> str:
+    if not raw_val:
+        return ""
+    # Split off an unquoted inline comment (preceded by whitespace).
+    comment_html = ""
+    val = raw_val
+    if " #" in val and not (val.startswith(("'", '"')) and val.endswith(("'", '"'))):
+        val, comment = val.split(" #", 1)
+        comment_html = f' <span class="tok-c">#{escape(comment)}</span>'
+
+    stripped = val.strip()
+    if not stripped:
+        return f"{escape(val)}{comment_html}"
+
+    lead_len = len(val) - len(val.lstrip())
+    lead = escape(val[:lead_len])
+    tail_len = len(val) - len(val.rstrip())
+    tail = escape(val[len(val) - tail_len :]) if tail_len else ""
+
+    if _YAML_SCALAR_NUM_BOOL_RE.match(stripped):
+        cls = "tok-n"
+    elif stripped in ("[]", "{}") or stripped.startswith(("[", "{")):
+        cls = "tok-p"
+    else:
+        cls = "tok-s"
+    return f'{lead}<span class="{cls}">{escape(stripped)}</span>{tail}{comment_html}'
+
+
+def highlight_yaml(content: str) -> str:
+    """Escape and softly tint YAML/config text without external dependencies."""
+    if not content:
+        return ""
+    out_lines: list[str] = []
+    for line in content.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            indent = escape(line[: len(line) - len(stripped)])
+            out_lines.append(f'{indent}<span class="tok-c">{escape(stripped)}</span>')
+            continue
+
+        match = _YAML_KV_RE.match(line)
+        if match:
+            prefix, key, sep, val = match.groups()
+            tinted_val = _tint_yaml_value(val)
+            out_lines.append(
+                f'{escape(prefix)}<span class="tok-k">{escape(key)}</span>'
+                f'<span class="tok-p">{escape(sep)}</span>{tinted_val}'
+            )
+            continue
+
+        if stripped.startswith("- "):
+            indent = escape(line[: len(line) - len(stripped)])
+            item_val = _tint_yaml_value(stripped[2:])
+            out_lines.append(f'{indent}<span class="tok-p">- </span>{item_val}')
+            continue
+
+        out_lines.append(escape(line))
+    return mark_safe("\n".join(out_lines))
+
+
+def build_config_diff(left: Config, right: Config) -> tuple[list[dict], int, int]:
+    left_lines = (left.content or "").splitlines()
+    right_lines = (right.content or "").splitlines()
+    raw = list(
+        difflib.unified_diff(
+            left_lines,
+            right_lines,
+            fromfile=left.name,
+            tofile=right.name,
+            lineterm="",
+            n=3,
+        )
+    )
+    rows: list[dict] = []
+    added = 0
+    removed = 0
+    for line in raw:
+        if line.startswith(("---", "+++")):
+            continue
+        if line.startswith("@@"):
+            rows.append({"kind": "hunk", "text": line})
+        elif line.startswith("+"):
+            added += 1
+            rows.append({"kind": "add", "text": line})
+        elif line.startswith("-"):
+            removed += 1
+            rows.append({"kind": "del", "text": line})
+        else:
+            rows.append({"kind": "ctx", "text": line})
+    return rows, added, removed
+
+
+def _db_engine_label() -> str:
+    engine = settings.DATABASES.get("default", {}).get("ENGINE", "")
+    if "postgresql" in engine or "postgres" in engine:
+        return "PostgreSQL"
+    if "mysql" in engine:
+        return "MySQL / MariaDB"
+    if "sqlite" in engine:
+        return "SQLite"
+    return engine or "Unknown"
 
 
 def _login_redirect_url(request, next_url: str) -> str:
@@ -140,6 +258,7 @@ def portal_home(request):
         oidc_linked=bool(request.user.oidc_sub),
         config_rows=config_rows,
         config_count=len(config_rows),
+        can_compare=len(config_rows) >= 2,
     )
     return render(request, "portal/home.html", context)
 
@@ -163,18 +282,21 @@ def portal_config_detail(request, pk: int):
     back_label = "Back to All Configs" if from_admin else "Back to My Sync"
     active_tab = "admin_configs" if from_admin else "my_sync"
     line_count = len(cfg.content.splitlines()) if cfg.content else 0
+    peer_count = Config.objects.count() if request.user.is_staff else request.user.configs.count()
 
     context = _portal_context(
         request,
         active_tab=active_tab,
         title=cfg.name,
         config=cfg,
+        highlighted_yaml=highlight_yaml(cfg.content),
         is_owner=is_owner,
         is_active=is_active,
         size=format_size(cfg.content),
         line_count=line_count,
         back_url=back_url,
         back_label=back_label,
+        can_compare=peer_count >= 2,
     )
     return render(request, "portal/config_detail.html", context)
 
@@ -187,6 +309,28 @@ def portal_config_download(request, pk: int):
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@require_POST
+@portal_login_required
+def portal_config_rename(request, pk: int):
+    cfg = _get_accessible_config(request, pk)
+    new_name = request.POST.get("name", "").strip()
+    fallback = reverse("portal_config_detail", args=[cfg.pk])
+    target = _safe_next_url(request, request.POST.get("next"), fallback)
+
+    if not new_name:
+        messages.error(request, "Config name cannot be empty.")
+        return HttpResponseRedirect(target)
+    if len(new_name) > 255:
+        messages.error(request, "Config name must be 255 characters or fewer.")
+        return HttpResponseRedirect(target)
+
+    old_name = cfg.name
+    cfg.name = new_name
+    cfg.save()
+    messages.success(request, f'Renamed config "{old_name}" to "{new_name}".')
+    return HttpResponseRedirect(target)
 
 
 @require_POST
@@ -209,6 +353,58 @@ def portal_config_delete(request, pk: int):
     messages.success(request, f'Deleted config "{name}".')
     target = _safe_next_url(request, request.POST.get("next"), reverse("portal_home"))
     return HttpResponseRedirect(target)
+
+
+@portal_login_required
+def portal_config_diff(request):
+    from_admin = request.GET.get("from") == "admin" and request.user.is_staff
+    if request.user.is_staff and from_admin:
+        available = list(Config.objects.select_related("user").order_by("user__username", "name"))
+    else:
+        available = list(request.user.configs.select_related("user").order_by("-modified_at"))
+        if request.user.is_staff and len(available) < 2:
+            available = list(
+                Config.objects.select_related("user").order_by("user__username", "name")
+            )
+
+    left_raw = request.GET.get("left", "").strip()
+    right_raw = request.GET.get("right", "").strip()
+    by_id = {c.pk: c for c in available}
+
+    left_cfg = by_id.get(int(left_raw)) if left_raw.isdigit() else None
+    right_cfg = by_id.get(int(right_raw)) if right_raw.isdigit() else None
+
+    if left_cfg is None and available:
+        left_cfg = available[0]
+    if right_cfg is None and len(available) >= 2:
+        right_cfg = next((c for c in available if c.pk != left_cfg.pk), available[0])
+
+    diff_rows: list[dict] = []
+    added = 0
+    removed = 0
+    if left_cfg and right_cfg:
+        diff_rows, added, removed = build_config_diff(left_cfg, right_cfg)
+
+    back_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
+    back_label = "Back to All Configs" if from_admin else "Back to My Sync"
+    active_tab = "admin_configs" if from_admin else "my_sync"
+
+    context = _portal_context(
+        request,
+        active_tab=active_tab,
+        title="Compare Configs",
+        available=available,
+        left_cfg=left_cfg,
+        right_cfg=right_cfg,
+        diff_rows=diff_rows,
+        added=added,
+        removed=removed,
+        same_config=bool(left_cfg and right_cfg and left_cfg.pk == right_cfg.pk),
+        from_admin=from_admin,
+        back_url=back_url,
+        back_label=back_label,
+    )
+    return render(request, "portal/config_diff.html", context)
 
 
 @portal_staff_required
@@ -362,8 +558,71 @@ def portal_admin_configs(request):
         title="All Configs",
         config_rows=config_rows,
         total_count=len(config_rows),
+        can_compare=Config.objects.count() >= 2,
         query=query,
         owners=owners,
         selected_owner=selected_owner,
     )
     return render(request, "portal/admin_configs.html", context)
+
+
+@portal_staff_required
+def portal_admin_status(request):
+    t0 = time.monotonic()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+    db_latency_ms = round((time.monotonic() - t0) * 1000, 1)
+
+    total_users = User.objects.count()
+    active_users = User.objects.filter(is_active=True).count()
+    staff_users = User.objects.filter(is_staff=True).count()
+    oidc_linked_users = User.objects.filter(oidc_sub__isnull=False).count()
+
+    total_configs = Config.objects.count()
+    total_config_bytes = sum(
+        len((content or "").encode("utf-8"))
+        for content in Config.objects.values_list("content", flat=True)
+    )
+    last_sync_at = Config.objects.aggregate(latest=Max("modified_at"))["latest"]
+
+    oidc_enabled = getattr(settings, "OIDC_ENABLED", False)
+    oidc_only = getattr(settings, "OIDC_ONLY_LOGIN", False)
+    if oidc_enabled and oidc_only:
+        auth_mode = "OIDC only"
+    elif oidc_enabled:
+        auth_mode = "OIDC + Local"
+    else:
+        auth_mode = "Local only"
+
+    staff_groups = getattr(settings, "OIDC_STAFF_GROUPS", [])
+    super_groups = getattr(settings, "OIDC_SUPERUSER_GROUPS", [])
+
+    context = _portal_context(
+        request,
+        active_tab="admin_status",
+        title="Server Status",
+        db_engine=_db_engine_label(),
+        db_latency_ms=db_latency_ms,
+        python_version=f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        django_version=django.get_version(),
+        debug_mode=bool(settings.DEBUG),
+        secure_cookies=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)),
+        default_palette=getattr(settings, "TABBY_DEFAULT_PALETTE", "tabby"),
+        auth_mode=auth_mode,
+        oidc_only=oidc_only,
+        oidc_pkce=bool(getattr(settings, "OIDC_USE_PKCE", True)),
+        oidc_create_user=bool(getattr(settings, "OIDC_CREATE_USER", False)),
+        oidc_provider_logout=bool(getattr(settings, "OIDC_PROVIDER_LOGOUT", False)),
+        oidc_match_claim=getattr(settings, "OIDC_MATCH_CLAIM", "preferred_username"),
+        oidc_user_field=getattr(settings, "OIDC_USER_FIELD", "username"),
+        oidc_group_sync=bool(staff_groups or super_groups),
+        total_users=total_users,
+        active_users=active_users,
+        staff_users=staff_users,
+        oidc_linked_users=oidc_linked_users,
+        total_configs=total_configs,
+        total_config_size=format_bytes(total_config_bytes),
+        last_sync_at=last_sync_at,
+    )
+    return render(request, "portal/admin_status.html", context)

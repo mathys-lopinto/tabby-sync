@@ -126,12 +126,38 @@
                 return;
             }
 
+            var menuBtn = event.target.closest("[data-mobile-menu-toggle]");
+            if (menuBtn) {
+                var drawerId = menuBtn.getAttribute("aria-controls");
+                var drawer = drawerId ? document.getElementById(drawerId) : null;
+                if (drawer) {
+                    var willOpen = drawer.hasAttribute("hidden");
+                    if (willOpen) {
+                        drawer.removeAttribute("hidden");
+                    } else {
+                        drawer.setAttribute("hidden", "");
+                    }
+                    menuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+                }
+                return;
+            }
+
             var closeBtn = event.target.closest("[data-dialog-close]");
             if (closeBtn) {
                 var parentDialog = closeBtn.closest("dialog");
                 if (parentDialog) {
                     parentDialog.close();
                 }
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key !== "Escape") return;
+            var drawer = document.getElementById("tabby-mobile-drawer");
+            var menuBtn = document.querySelector("[data-mobile-menu-toggle]");
+            if (drawer && !drawer.hasAttribute("hidden")) {
+                drawer.setAttribute("hidden", "");
+                if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
             }
         });
     });

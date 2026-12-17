@@ -75,6 +75,9 @@
                     {{ config_count }} config{{ config_count|pluralize }} stored for <strong>{{ user_obj.username }}</strong>
                 </p>
             </div>
+            {% if can_compare %}
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_diff' %}">Compare configs</a>
+            {% endif %}
         </div>
 
         {% if config_rows %}

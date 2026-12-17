@@ -1,0 +1,74 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<a class="tabby-back-link" href="{{ back_url }}">&larr; {{ back_label }}</a>
+
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Compare Configs</h1>
+            <p class="tabby-subtitle">Unified diff between two stored Tabby configurations</p>
+        </div>
+        {% if left_cfg and right_cfg %}
+            <div class="tabby-badges">
+                {% if added or removed %}
+                    <span class="tabby-badge tabby-badge--ok">+{{ added }} added</span>
+                    <span class="tabby-badge tabby-badge--danger">-{{ removed }} removed</span>
+                {% else %}
+                    <span class="tabby-badge tabby-badge--muted">Identical</span>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    {% if available|length < 2 %}
+        <div class="tabby-empty">
+            At least two stored configs are needed to run a comparison.
+        </div>
+    {% else %}
+        <form class="tabby-toolbar" method="get" action="{% url 'portal_config_diff' %}">
+            {% if from_admin %}
+                <input type="hidden" name="from" value="admin">
+            {% endif %}
+            <div class="tabby-diff-selectors">
+                <label class="tabby-field-label" for="diff-left" style="margin: 0;">Base</label>
+                <select id="diff-left" name="left" class="tabby-search-input">
+                    {% for cfg in available %}
+                        <option value="{{ cfg.pk }}"{% if left_cfg and cfg.pk == left_cfg.pk %} selected{% endif %}>
+                            {{ cfg.name }}{% if from_admin or cfg.user_id != user_obj.pk %} ({{ cfg.user.username }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+                {% if left_cfg and right_cfg %}
+                    <a class="tabby-btn tabby-btn--sm"
+                       href="{% url 'portal_config_diff' %}?left={{ right_cfg.pk }}&right={{ left_cfg.pk }}{% if from_admin %}&from=admin{% endif %}"
+                       title="Swap configs">&#8644;</a>
+                {% endif %}
+                <label class="tabby-field-label" for="diff-right" style="margin: 0;">Compare</label>
+                <select id="diff-right" name="right" class="tabby-search-input">
+                    {% for cfg in available %}
+                        <option value="{{ cfg.pk }}"{% if right_cfg and cfg.pk == right_cfg.pk %} selected{% endif %}>
+                            {{ cfg.name }}{% if from_admin or cfg.user_id != user_obj.pk %} ({{ cfg.user.username }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm">Compare</button>
+            </div>
+        </form>
+
+        {% if same_config %}
+            <div class="tabby-empty">Select two different configs to view differences.</div>
+        {% elif not diff_rows %}
+            <div class="tabby-empty">
+                <strong>{{ left_cfg.name }}</strong> and <strong>{{ right_cfg.name }}</strong> have identical content.
+            </div>
+        {% else %}
+            <div class="tabby-diff-view" role="region" aria-label="Config diff">
+                {% for row in diff_rows %}
+                    <div class="tabby-diff-line tabby-diff-line--{{ row.kind }}">{{ row.text }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

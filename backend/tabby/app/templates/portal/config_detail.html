@@ -31,6 +31,15 @@
                     <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
                 </form>
             {% endif %}
+            <button type="button" class="tabby-btn tabby-btn--sm" data-dialog-open="rename-config-dialog">
+                Rename
+            </button>
+            {% if can_compare %}
+                <a class="tabby-btn tabby-btn--sm"
+                   href="{% url 'portal_config_diff' %}?left={{ config.pk }}{% if active_tab == 'admin_configs' %}&from=admin{% endif %}">
+                    Compare
+                </a>
+            {% endif %}
             <button type="button" class="tabby-btn tabby-btn--primary tabby-btn--sm" data-copy-target="config-yaml">
                 Copy YAML
             </button>
@@ -49,6 +58,26 @@
         </div>
     </div>
 
-    <pre id="config-yaml" class="tabby-code">{{ config.content }}</pre>
+    <pre id="config-yaml" class="tabby-code">{{ highlighted_yaml }}</pre>
 </section>
+{% endblock %}
+
+{% block extra_dialogs %}
+<dialog id="rename-config-dialog" class="tabby-dialog">
+    <h2>Rename config</h2>
+    <p>Update the display name for this stored Tabby configuration.</p>
+    <form method="post" action="{% url 'portal_config_rename' config.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="tabby-form-group">
+            <label for="rename-config-input">Config name</label>
+            <input id="rename-config-input" type="text" name="name" maxlength="255" required
+                   value="{{ config.name }}">
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Save name</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}

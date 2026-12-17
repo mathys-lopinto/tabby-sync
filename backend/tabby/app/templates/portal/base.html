@@ -19,7 +19,7 @@
                 <span class="tabby-brand-mark" aria-hidden="true">&gt;_</span>
                 <span>Tabby Sync</span>
             </a>
-            <nav class="tabby-shell-nav" aria-label="Primary">
+            <nav class="tabby-shell-nav tabby-desktop-only" aria-label="Primary">
                 <a class="tabby-nav-tab{% if active_tab == 'my_sync' %} is-active{% endif %}"
                    href="{% url 'portal_home' %}">My Sync</a>
                 {% if is_staff %}
@@ -27,6 +27,8 @@
                        href="{% url 'portal_admin_users' %}">Users</a>
                     <a class="tabby-nav-tab{% if active_tab == 'admin_configs' %} is-active{% endif %}"
                        href="{% url 'portal_admin_configs' %}">All Configs</a>
+                    <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
+                       href="{% url 'portal_admin_status' %}">Status</a>
                     <a class="tabby-nav-tab tabby-nav-tab--ext"
                        href="{% url 'admin:index' %}">Django Admin &#8599;</a>
                 {% endif %}
@@ -35,19 +37,53 @@
 
         <div class="tabby-shell-right">
             {% if user_obj.is_authenticated %}
-                <span class="tabby-user-chip">{{ user_obj.username }}</span>
+                <span class="tabby-user-chip tabby-desktop-only">{{ user_obj.username }}</span>
             {% endif %}
             <span class="tabby-theme-controls">
                 {% include "tabby/includes/palette_switcher.html" %}
                 {% include "admin/color_theme_toggle.html" %}
             </span>
             {% if user_obj.is_authenticated %}
-                <form class="tabby-shell-logout" method="post" action="{{ logout_url }}">
+                <form class="tabby-shell-logout tabby-desktop-only" method="post" action="{{ logout_url }}">
                     {% csrf_token %}
                     <button type="submit">Log out</button>
                 </form>
             {% endif %}
+            <button type="button"
+                    class="tabby-menu-toggle"
+                    aria-label="Toggle navigation menu"
+                    aria-expanded="false"
+                    aria-controls="tabby-mobile-drawer"
+                    data-mobile-menu-toggle>
+                <span aria-hidden="true">&#9776;</span>
+            </button>
         </div>
+    </div>
+
+    <div id="tabby-mobile-drawer" class="tabby-mobile-drawer" hidden>
+        <nav class="tabby-mobile-nav" aria-label="Mobile navigation">
+            <a class="tabby-nav-tab{% if active_tab == 'my_sync' %} is-active{% endif %}"
+               href="{% url 'portal_home' %}">My Sync</a>
+            {% if is_staff %}
+                <a class="tabby-nav-tab{% if active_tab == 'admin_users' %} is-active{% endif %}"
+                   href="{% url 'portal_admin_users' %}">Users</a>
+                <a class="tabby-nav-tab{% if active_tab == 'admin_configs' %} is-active{% endif %}"
+                   href="{% url 'portal_admin_configs' %}">All Configs</a>
+                <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
+                   href="{% url 'portal_admin_status' %}">Server Status</a>
+                <a class="tabby-nav-tab tabby-nav-tab--ext"
+                   href="{% url 'admin:index' %}">Django Admin &#8599;</a>
+            {% endif %}
+        </nav>
+        {% if user_obj.is_authenticated %}
+            <div class="tabby-mobile-footer">
+                <span class="tabby-user-chip">{{ user_obj.username }}</span>
+                <form class="tabby-shell-logout" method="post" action="{{ logout_url }}">
+                    {% csrf_token %}
+                    <button type="submit">Log out</button>
+                </form>
+            </div>
+        {% endif %}
     </div>
 </header>
 

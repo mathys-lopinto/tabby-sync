@@ -86,7 +86,7 @@
                     <article class="tabby-cfg-item{% if row.is_active %} is-active{% endif %}">
                         <div class="tabby-cfg-top">
                             <span class="tabby-cfg-name">
-                                {{ row.obj.name }}
+                                <a href="{% url 'portal_config_detail' row.obj.pk %}">{{ row.obj.name }}</a>
                                 {% if row.is_active %}
                                     <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
                                 {% endif %}
@@ -108,6 +108,8 @@
                             {% endif %}
                             <a class="tabby-btn tabby-btn--sm{% if row.is_active %} tabby-btn--primary{% endif %}"
                                href="{% url 'portal_config_detail' row.obj.pk %}">View YAML</a>
+                            <a class="tabby-btn tabby-btn--sm"
+                               href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit">Edit</a>
                             <a class="tabby-btn tabby-btn--sm"
                                href="{% url 'portal_config_download' row.obj.pk %}">Download .yaml</a>
                             <button type="button"

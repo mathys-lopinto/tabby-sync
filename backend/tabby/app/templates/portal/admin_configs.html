@@ -52,12 +52,14 @@
                     {% for row in config_rows %}
                         <tr>
                             <td>
-                                <strong>{{ row.obj.name }}</strong>
+                                <a href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">{{ row.obj.name }}</a>
                                 {% if row.is_active %}
                                     <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
                                 {% endif %}
                             </td>
-                            <td>{{ row.obj.user.username }}</td>
+                            <td>
+                                <a href="{% url 'portal_admin_configs' %}?user={{ row.obj.user_id }}">{{ row.obj.user.username }}</a>
+                            </td>
                             <td class="tabby-hint">{{ row.obj.last_used_with_version|default:"—" }}</td>
                             <td class="tabby-hint">{{ row.size }}</td>
                             <td class="tabby-hint">{{ row.obj.modified_at|timesince }} ago</td>
@@ -65,6 +67,8 @@
                                 <div class="tabby-table-actions">
                                     <a class="tabby-btn tabby-btn--sm"
                                        href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">View</a>
+                                    <a class="tabby-btn tabby-btn--sm"
+                                       href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit&from=admin">Edit</a>
                                     <a class="tabby-btn tabby-btn--sm"
                                        href="{% url 'portal_config_download' row.obj.pk %}">Download</a>
                                     <button type="button"

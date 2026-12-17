@@ -67,6 +67,16 @@
                 <dt>Group role sync</dt>
                 <dd>{% if oidc_enabled and oidc_group_sync %}Configured{% elif oidc_enabled %}Off{% else %}&mdash;{% endif %}</dd>
             </div>
+            {% if oidc_enabled %}
+                <div class="tabby-kv-row">
+                    <dt>Callback URI</dt>
+                    <dd><code>{{ server_url }}/oidc/callback/</code></dd>
+                </div>
+                <div class="tabby-kv-row">
+                    <dt>Post-Logout URI</dt>
+                    <dd><code>{{ server_url }}/oidc/logged-out/</code></dd>
+                </div>
+            {% endif %}
         </dl>
     </section>
 
@@ -116,7 +126,7 @@
             </div>
             <div class="tabby-kv-row">
                 <dt>Health endpoint</dt>
-                <dd><a href="/api/health">/api/health</a></dd>
+                <dd><a href="/api/health" target="_blank" rel="noopener">/api/health</a></dd>
             </div>
         </dl>
     </section>

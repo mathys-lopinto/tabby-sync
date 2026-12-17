@@ -105,10 +105,49 @@ class TestPortalAuthAndRouting:
         assert r.status_code == 302
         assert r.url == "/sync/"
 
-    def test_unauthenticated_redirects_to_admin_login_when_local(self, client, portal_enabled):
+    def test_unauthenticated_redirects_to_portal_login_when_local(self, client, portal_enabled):
         r = client.get("/sync/")
         assert r.status_code == 302
-        assert r.url == "/admin/login/?next=%2Fsync%2F"
+        assert r.url == "/sync/login/?next=%2Fsync%2F"
+
+    def test_portal_login_allows_non_staff_local_users(self, client, portal_enabled):
+        local_user = User.objects.create_user(username="regular", password="strong-password-123")
+        r_get = client.get("/sync/login/")
+        assert r_get.status_code == 200
+        # Unauthenticated login page hides authenticated shell nav and mobile drawer.
+        assert b'id="tabby-mobile-drawer"' not in r_get.content
+
+        r_bad = client.post(
+            "/sync/login/",
+            data={"username": "regular", "password": "wrong-password"},
+        )
+        assert r_bad.status_code == 200
+        assert b"correct username and password" in r_bad.content
+
+        r_ok = client.post(
+            "/sync/login/",
+            data={"username": "regular", "password": "strong-password-123", "next": "/sync/"},
+        )
+        assert r_ok.status_code == 302
+        assert r_ok.url == "/sync/"
+        assert client.get("/sync/login/").url == "/sync/"
+        assert (
+            local_user.pk == client.session["_auth_user_id"]
+            or int(client.session["_auth_user_id"]) == local_user.pk
+        )
+
+    def test_portal_login_hybrid_and_oidc_only(self, client, portal_with_oidc):
+        # OIDC-only redirects /sync/login/ straight to OIDC authenticate.
+        r_only = client.get("/sync/login/?next=/sync/")
+        assert r_only.status_code == 302
+        assert r_only.url == "/oidc/authenticate/?next=%2Fsync%2F"
+
+        # Hybrid mode renders both OIDC button and local form.
+        portal_with_oidc.OIDC_ONLY_LOGIN = False
+        r_hybrid = client.get("/sync/login/")
+        assert r_hybrid.status_code == 200
+        assert b'id="portal-oidc-login-button"' in r_hybrid.content
+        assert b"Sign in with Authentik" in r_hybrid.content
 
     def test_unauthenticated_redirects_to_oidc_when_oidc_only(self, client, portal_with_oidc):
         r = client.get("/sync/")
@@ -172,11 +211,36 @@ class TestMySyncHomeAndConfigs:
         other_cfg = Config.objects.create(user=other_user, name="bobs-box", content="version: 7\n")
         client.force_login(user)
 
-        # Own config: 200 detail (HTML-escaped to prevent XSS) + downloadable YAML attachment.
+        # Own config: 200 detail (YAML-tinted & HTML-escaped) + downloadable YAML attachment.
         r_detail = client.get(f"/sync/configs/{config.pk}/")
         assert r_detail.status_code == 200
         assert b"laptop" in r_detail.content
         assert b"{&quot;x&quot;:1}" in r_detail.content
+        assert b"Edit YAML" in r_detail.content
+
+        # Edit mode renders textarea, hides secondary toolbar actions, and POST saves LF content.
+        r_edit_page = client.get(f"/sync/configs/{config.pk}/?mode=edit")
+        assert r_edit_page.status_code == 200
+        assert b'id="config-yaml-editor"' in r_edit_page.content
+        assert b"Download .yaml" not in r_edit_page.content
+        assert b'data-dialog-open="rename-config-dialog"' not in r_edit_page.content
+
+        r_missing = client.post(f"/sync/configs/{config.pk}/edit/", data={}, follow=True)
+        assert b"Config content is required" in r_missing.content
+
+        r_save = client.post(
+            f"/sync/configs/{config.pk}/edit/",
+            data={"content": "version: 7\r\ntheme: dark\r\n"},
+            follow=True,
+        )
+        assert r_save.status_code == 200
+        assert b"Saved changes" in r_save.content
+        config.refresh_from_db()
+        assert config.content == "version: 7\ntheme: dark\n"
+
+        # Restore original content for download check below.
+        config.content = '{"x":1}'
+        config.save()
 
         r_dl = client.get(f"/sync/configs/{config.pk}/download/")
         assert r_dl.status_code == 200
@@ -186,6 +250,10 @@ class TestMySyncHomeAndConfigs:
 
         # Other user's config: 404 (no existence leak).
         assert client.get(f"/sync/configs/{other_cfg.pk}/").status_code == 404
+        assert (
+            client.post(f"/sync/configs/{other_cfg.pk}/edit/", data={"content": "x"}).status_code
+            == 404
+        )
         assert client.get(f"/sync/configs/{other_cfg.pk}/download/").status_code == 404
         assert client.post(f"/sync/configs/{other_cfg.pk}/set-active/").status_code == 404
         assert client.post(f"/sync/configs/{other_cfg.pk}/delete/").status_code == 404
@@ -210,6 +278,19 @@ class TestMySyncHomeAndConfigs:
         assert not Config.objects.filter(pk=second.pk).exists()
         user.refresh_from_db()
         assert user.active_config is None
+
+    def test_home_pins_active_config_first_and_links_edit(
+        self, client, user, config, portal_enabled
+    ):
+        newer = Config.objects.create(user=user, name="newer-box", content="version: 7\n")
+        user.active_config = config
+        user.save()
+        client.force_login(user)
+
+        r = client.get("/sync/")
+        html = r.content.decode()
+        assert html.index(config.name) < html.index(newer.name)
+        assert f"/sync/configs/{config.pk}/?mode=edit" in html
 
     def test_rename_config_validation_and_scoping(
         self, client, user, other_user, config, portal_enabled
@@ -251,13 +332,16 @@ class TestMySyncHomeAndConfigs:
         other_cfg = Config.objects.create(user=other_user, name="bob-secret", content="secret: 1\n")
         client.force_login(user)
 
-        r = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}")
+        r = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}&origin={c1.pk}")
         assert r.status_code == 200
         html = r.content.decode()
         assert "+1 added" in html
         assert "-1 removed" in html
         assert "-theme: dark" in html
         assert "+theme: light" in html
+        assert "Back to laptop" in html
+        assert f"/sync/configs/{c1.pk}/" in html
+        assert f"/sync/configs/{c2.pk}/" in html
         assert "bob-secret" not in html
 
         # Identical configs report identical.
@@ -380,6 +464,8 @@ class TestPortalStaffViews:
         assert r_all.status_code == 200
         assert b"laptop" in r_all.content
         assert b"desktop-bob" in r_all.content
+        assert f"/sync/configs/{other_cfg.pk}/?mode=edit&from=admin".encode() in r_all.content
+        assert f"/sync/admin/configs/?user={other_user.pk}".encode() in r_all.content
 
         r_filtered = client.get(f"/sync/admin/configs/?user={other_user.pk}&q=desktop")
         assert b"desktop-bob" in r_filtered.content
@@ -388,7 +474,7 @@ class TestPortalStaffViews:
         # Staff can inspect (YAML-tinted) and delete another user's config.
         r_view = client.get(f"/sync/configs/{other_cfg.pk}/?from=admin")
         assert r_view.status_code == 200
-        assert b"Back to All Configs" in r_view.content
+        assert b"All Configs" in r_view.content
         assert b'<span class="tok-k">k</span>' in r_view.content
         assert b'<span class="tok-s">v</span>' in r_view.content
 
@@ -414,6 +500,9 @@ class TestPortalStaffViews:
         assert "SQLite" in html
         assert "OIDC only" in html
         assert "Authentik" in html
+        assert "/oidc/callback/" in html
+        assert "/oidc/logged-out/" in html
+        assert 'href="/api/health" target="_blank" rel="noopener"' in html
         assert 'id="tabby-mobile-drawer"' in html
         assert "data-mobile-menu-toggle" in html
         # Secrets must never appear on the status page.
@@ -425,7 +514,13 @@ class TestPortalStaffViews:
         c2 = Config.objects.create(user=other_user, name="b-box", content="x: 2\n")
         client.force_login(staff)
 
-        r = client.get(f"/sync/configs/diff/?from=admin&left={c1.pk}&right={c2.pk}")
+        r = client.get(f"/sync/configs/diff/?from=admin&left={c1.pk}&right={c2.pk}&origin={c1.pk}")
         assert r.status_code == 200
-        assert b"Back to All Configs" in r.content
+        assert b"All Configs" in r.content
+        assert b"Back to a-box" in r.content
         assert b"+x: 2" in r.content
+
+        # Staff can also compare cross-user configs without explicit ?from=admin.
+        r_direct = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}")
+        assert r_direct.status_code == 200
+        assert b"+x: 2" in r_direct.content

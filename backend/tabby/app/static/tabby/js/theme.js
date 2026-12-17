@@ -151,7 +151,48 @@
             }
         });
 
+        var yamlEditor = document.querySelector("[data-yaml-editor]");
+        var editorDirty = false;
+        if (yamlEditor) {
+            yamlEditor.addEventListener("input", function () {
+                editorDirty = true;
+            });
+            var editorForm = yamlEditor.closest("form");
+            if (editorForm) {
+                editorForm.addEventListener("submit", function () {
+                    editorDirty = false;
+                });
+            }
+            window.addEventListener("beforeunload", function (event) {
+                if (editorDirty) {
+                    event.preventDefault();
+                    event.returnValue = "";
+                }
+            });
+        }
+
         document.addEventListener("keydown", function (event) {
+            if (event.target && event.target.matches("[data-yaml-editor]")) {
+                if (event.key === "Tab") {
+                    event.preventDefault();
+                    var ta = event.target;
+                    var start = ta.selectionStart;
+                    var end = ta.selectionEnd;
+                    ta.value = ta.value.substring(0, start) + "  " + ta.value.substring(end);
+                    ta.selectionStart = ta.selectionEnd = start + 2;
+                    editorDirty = true;
+                    return;
+                }
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                    event.preventDefault();
+                    var form = event.target.closest("form");
+                    if (form) {
+                        editorDirty = false;
+                        form.requestSubmit ? form.requestSubmit() : form.submit();
+                    }
+                    return;
+                }
+            }
             if (event.key !== "Escape") return;
             var drawer = document.getElementById("tabby-mobile-drawer");
             var menuBtn = document.querySelector("[data-mobile-menu-toggle]");

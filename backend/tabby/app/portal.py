@@ -161,7 +161,7 @@ def _login_redirect_url(request, next_url: str) -> str:
     if getattr(settings, "OIDC_ENABLED", False) and getattr(settings, "OIDC_ONLY_LOGIN", False):
         base = reverse("oidc_authentication_init")
     else:
-        base = reverse("admin:login")
+        base = reverse("portal_login")
     return f"{base}?{urlencode({REDIRECT_FIELD_NAME: next_url})}"
 
 
@@ -233,6 +233,39 @@ def portal_root_redirect(request):
     return HttpResponseRedirect(reverse("portal_home"))
 
 
+@never_cache
+def portal_login(request):
+    from django.contrib.auth.forms import AuthenticationForm
+    from django.contrib.auth.views import LoginView
+
+    next_url = _safe_next_url(request, request.GET.get(REDIRECT_FIELD_NAME), reverse("portal_home"))
+    if request.method == "GET" and request.user.is_authenticated and request.user.is_active:
+        return HttpResponseRedirect(next_url)
+
+    oidc_enabled = getattr(settings, "OIDC_ENABLED", False)
+    if oidc_enabled and getattr(settings, "OIDC_ONLY_LOGIN", False):
+        init_url = reverse("oidc_authentication_init")
+        return HttpResponseRedirect(f"{init_url}?{urlencode({REDIRECT_FIELD_NAME: next_url})}")
+
+    oidc_login_url = (
+        f"{reverse('oidc_authentication_init')}?{urlencode({REDIRECT_FIELD_NAME: next_url})}"
+        if oidc_enabled
+        else ""
+    )
+    extra = _portal_context(
+        request,
+        active_tab="",
+        title="Sign in",
+        oidc_login_url=oidc_login_url,
+        next=next_url,
+    )
+    return LoginView.as_view(
+        template_name="portal/login.html",
+        authentication_form=AuthenticationForm,
+        extra_context=extra,
+    )(request)
+
+
 @portal_login_required
 def portal_home(request):
     token = request.session.pop("portal_sync_token", None) or request.session.pop(
@@ -240,6 +273,8 @@ def portal_home(request):
     )
     configs = list(request.user.configs.order_by("-modified_at"))
     active_id = request.user.active_config_id
+    # Pin the active config to the top for quick scanning.
+    configs.sort(key=lambda c: c.pk != active_id)
     config_rows = [
         {
             "obj": cfg,
@@ -277,10 +312,11 @@ def portal_config_detail(request, pk: int):
     cfg = _get_accessible_config(request, pk)
     is_owner = cfg.user_id == request.user.pk
     is_active = cfg.user.active_config_id == cfg.pk
-    from_admin = request.GET.get("from") == "admin" and request.user.is_staff
+    from_admin = (request.GET.get("from") == "admin" or not is_owner) and request.user.is_staff
     back_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
-    back_label = "Back to All Configs" if from_admin else "Back to My Sync"
+    back_label = "All Configs" if from_admin else "My Sync"
     active_tab = "admin_configs" if from_admin else "my_sync"
+    edit_mode = request.GET.get("mode") == "edit"
     line_count = len(cfg.content.splitlines()) if cfg.content else 0
     peer_count = Config.objects.count() if request.user.is_staff else request.user.configs.count()
 
@@ -292,6 +328,8 @@ def portal_config_detail(request, pk: int):
         highlighted_yaml=highlight_yaml(cfg.content),
         is_owner=is_owner,
         is_active=is_active,
+        from_admin=from_admin,
+        edit_mode=edit_mode,
         size=format_size(cfg.content),
         line_count=line_count,
         back_url=back_url,
@@ -299,6 +337,27 @@ def portal_config_detail(request, pk: int):
         can_compare=peer_count >= 2,
     )
     return render(request, "portal/config_detail.html", context)
+
+
+@require_POST
+@portal_login_required
+def portal_config_edit(request, pk: int):
+    cfg = _get_accessible_config(request, pk)
+    from_admin = request.POST.get("from") == "admin" and request.user.is_staff
+    detail_url = reverse("portal_config_detail", args=[cfg.pk])
+    if from_admin:
+        detail_url = f"{detail_url}?from=admin"
+
+    content = request.POST.get("content")
+    if content is None:
+        messages.error(request, "Config content is required.")
+        return HttpResponseRedirect(detail_url)
+
+    # Normalize CRLF from browser textareas to LF so synced configs stay clean.
+    cfg.content = content.replace("\r\n", "\n")
+    cfg.save()
+    messages.success(request, f'Saved changes to "{cfg.name}".')
+    return HttpResponseRedirect(detail_url)
 
 
 @portal_login_required
@@ -358,17 +417,21 @@ def portal_config_delete(request, pk: int):
 @portal_login_required
 def portal_config_diff(request):
     from_admin = request.GET.get("from") == "admin" and request.user.is_staff
+    left_raw = request.GET.get("left", "").strip()
+    right_raw = request.GET.get("right", "").strip()
+    origin_raw = request.GET.get("origin", "").strip()
+
     if request.user.is_staff and from_admin:
         available = list(Config.objects.select_related("user").order_by("user__username", "name"))
     else:
         available = list(request.user.configs.select_related("user").order_by("-modified_at"))
-        if request.user.is_staff and len(available) < 2:
+        requested_ids = {int(v) for v in (left_raw, right_raw, origin_raw) if v.isdigit()}
+        own_ids = {c.pk for c in available}
+        if request.user.is_staff and (len(available) < 2 or not requested_ids.issubset(own_ids)):
             available = list(
                 Config.objects.select_related("user").order_by("user__username", "name")
             )
 
-    left_raw = request.GET.get("left", "").strip()
-    right_raw = request.GET.get("right", "").strip()
     by_id = {c.pk: c for c in available}
 
     left_cfg = by_id.get(int(left_raw)) if left_raw.isdigit() else None
@@ -379,14 +442,23 @@ def portal_config_diff(request):
     if right_cfg is None and len(available) >= 2:
         right_cfg = next((c for c in available if c.pk != left_cfg.pk), available[0])
 
+    origin_cfg = by_id.get(int(origin_raw)) if origin_raw.isdigit() else None
+
     diff_rows: list[dict] = []
     added = 0
     removed = 0
     if left_cfg and right_cfg:
         diff_rows, added, removed = build_config_diff(left_cfg, right_cfg)
 
-    back_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
-    back_label = "Back to All Configs" if from_admin else "Back to My Sync"
+    section_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
+    section_label = "All Configs" if from_admin else "My Sync"
+    origin_url = None
+    if origin_cfg:
+        origin_url = reverse("portal_config_detail", args=[origin_cfg.pk])
+        if from_admin:
+            origin_url = f"{origin_url}?from=admin"
+    back_url = origin_url or section_url
+    back_label = f"Back to {origin_cfg.name}" if origin_cfg else f"Back to {section_label}"
     active_tab = "admin_configs" if from_admin else "my_sync"
 
     context = _portal_context(
@@ -396,6 +468,10 @@ def portal_config_diff(request):
         available=available,
         left_cfg=left_cfg,
         right_cfg=right_cfg,
+        origin_cfg=origin_cfg,
+        origin_url=origin_url,
+        section_url=section_url,
+        section_label=section_label,
         diff_rows=diff_rows,
         added=added,
         removed=removed,

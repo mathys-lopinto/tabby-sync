@@ -1084,6 +1084,16 @@ body.login #container {
     gap: 0.5rem;
 }
 
+.tabby-portal-card .tabby-cfg-name a:link,
+.tabby-portal-card .tabby-cfg-name a:visited {
+    color: var(--tabby-text);
+}
+
+.tabby-portal-card .tabby-cfg-name a:hover,
+.tabby-portal-card .tabby-cfg-name a:focus {
+    color: var(--tabby-accent);
+}
+
 .tabby-cfg-meta {
     margin: 0.3rem 0 0.75rem;
     font-size: 0.8rem;
@@ -1098,7 +1108,62 @@ body.login #container {
     font-size: 0.78rem !important;
 }
 
-/* Back link & YAML inspector */
+/* Back link, breadcrumbs & YAML inspector/editor */
+.tabby-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+    font-size: 0.85rem;
+}
+
+.tabby-breadcrumbs a {
+    color: var(--tabby-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.tabby-breadcrumbs a:hover {
+    color: var(--tabby-accent-hover);
+    text-decoration: underline;
+}
+
+.tabby-crumb-sep {
+    color: var(--tabby-muted);
+}
+
+.tabby-crumb-current {
+    color: var(--tabby-muted);
+    font-weight: 500;
+}
+
+.tabby-diff-links {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--tabby-muted);
+}
+
+.tabby-code-editor {
+    width: 100%;
+    min-height: 55vh;
+    padding: 1rem 1.15rem;
+    border-radius: 8px;
+    background: var(--tabby-surface-alt);
+    border: 1px solid var(--tabby-border);
+    font-family: var(--font-family-monospace, ui-monospace, Consolas, monospace);
+    font-size: 0.82rem;
+    line-height: 1.55;
+    color: var(--tabby-text);
+    resize: vertical;
+    tab-size: 2;
+}
+
 .tabby-back-link {
     display: inline-flex;
     align-items: center;
@@ -1255,11 +1320,26 @@ body.login #container {
 }
 
 .tabby-form-group input[type="text"],
-.tabby-form-group input[type="email"] {
+.tabby-form-group input[type="email"],
+.tabby-form-group input[type="password"] {
     width: 100%;
     box-sizing: border-box;
     padding: 0.55rem 0.75rem;
     font-size: 0.88rem;
+    background: var(--tabby-surface-alt);
+    color: var(--tabby-text);
+    border: 1px solid var(--tabby-border);
+    border-radius: var(--tabby-radius-sm);
+}
+
+.tabby-form-group input[type="text"]:focus,
+.tabby-form-group input[type="email"]:focus,
+.tabby-form-group input[type="password"]:focus,
+.tabby-code-editor:focus,
+.tabby-search-input:focus {
+    outline: 2px solid var(--tabby-accent);
+    outline-offset: -1px;
+    border-color: var(--tabby-accent);
 }
 
 .tabby-checkbox-label {
@@ -1395,6 +1475,12 @@ html[data-theme="dark"] .tok-n { color: #fcd34d; }
     color: var(--tabby-text);
     font-weight: 600;
     text-align: right;
+    min-width: 0;
+}
+
+.tabby-kv-row dd code {
+    word-break: break-all;
+    font-size: 0.78rem;
 }
 
 /* ================= MOBILE DRAWER NAVIGATION ================= */
@@ -1450,5 +1536,16 @@ html[data-theme="dark"] .tok-n { color: #fcd34d; }
 
     .tabby-menu-toggle {
         display: inline-flex;
+    }
+}
+
+@media (max-width: 640px) {
+    .tabby-diff-selectors {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tabby-diff-selectors select {
+        width: 100%;
     }
 }

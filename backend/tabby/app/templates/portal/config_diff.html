@@ -1,7 +1,15 @@
 {% extends "portal/base.html" %}
 
 {% block content %}
-<a class="tabby-back-link" href="{{ back_url }}">&larr; {{ back_label }}</a>
+<nav class="tabby-breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ section_url }}">{{ section_label }}</a>
+    {% if origin_cfg and origin_url %}
+        <span class="tabby-crumb-sep" aria-hidden="true">/</span>
+        <a href="{{ origin_url }}">{{ origin_cfg.name }}</a>
+    {% endif %}
+    <span class="tabby-crumb-sep" aria-hidden="true">/</span>
+    <span class="tabby-crumb-current" aria-current="page">Compare</span>
+</nav>
 
 <section class="tabby-portal-card">
     <div class="tabby-card-head">
@@ -9,16 +17,21 @@
             <h1>Compare Configs</h1>
             <p class="tabby-subtitle">Unified diff between two stored Tabby configurations</p>
         </div>
-        {% if left_cfg and right_cfg %}
-            <div class="tabby-badges">
+        <div class="tabby-actions">
+            {% if origin_cfg and origin_url %}
+                <a class="tabby-btn tabby-btn--sm" href="{{ origin_url }}">
+                    &larr; Back to {{ origin_cfg.name }}
+                </a>
+            {% endif %}
+            {% if left_cfg and right_cfg %}
                 {% if added or removed %}
                     <span class="tabby-badge tabby-badge--ok">+{{ added }} added</span>
                     <span class="tabby-badge tabby-badge--danger">-{{ removed }} removed</span>
                 {% else %}
                     <span class="tabby-badge tabby-badge--muted">Identical</span>
                 {% endif %}
-            </div>
-        {% endif %}
+            {% endif %}
+        </div>
     </div>
 
     {% if available|length < 2 %}
@@ -29,6 +42,9 @@
         <form class="tabby-toolbar" method="get" action="{% url 'portal_config_diff' %}">
             {% if from_admin %}
                 <input type="hidden" name="from" value="admin">
+            {% endif %}
+            {% if origin_cfg %}
+                <input type="hidden" name="origin" value="{{ origin_cfg.pk }}">
             {% endif %}
             <div class="tabby-diff-selectors">
                 <label class="tabby-field-label" for="diff-left" style="margin: 0;">Base</label>
@@ -41,7 +57,7 @@
                 </select>
                 {% if left_cfg and right_cfg %}
                     <a class="tabby-btn tabby-btn--sm"
-                       href="{% url 'portal_config_diff' %}?left={{ right_cfg.pk }}&right={{ left_cfg.pk }}{% if from_admin %}&from=admin{% endif %}"
+                       href="{% url 'portal_config_diff' %}?left={{ right_cfg.pk }}&right={{ left_cfg.pk }}{% if origin_cfg %}&origin={{ origin_cfg.pk }}{% endif %}{% if from_admin %}&from=admin{% endif %}"
                        title="Swap configs">&#8644;</a>
                 {% endif %}
                 <label class="tabby-field-label" for="diff-right" style="margin: 0;">Compare</label>
@@ -55,6 +71,23 @@
                 <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm">Compare</button>
             </div>
         </form>
+
+        {% if left_cfg and right_cfg %}
+            <div class="tabby-diff-links">
+                <span>
+                    Base:
+                    <a href="{% url 'portal_config_detail' left_cfg.pk %}{% if from_admin %}?from=admin{% endif %}">
+                        Open {{ left_cfg.name }}
+                    </a>
+                </span>
+                <span>
+                    Compare:
+                    <a href="{% url 'portal_config_detail' right_cfg.pk %}{% if from_admin %}?from=admin{% endif %}">
+                        Open {{ right_cfg.name }}
+                    </a>
+                </span>
+            </div>
+        {% endif %}
 
         {% if same_config %}
             <div class="tabby-empty">Select two different configs to view differences.</div>

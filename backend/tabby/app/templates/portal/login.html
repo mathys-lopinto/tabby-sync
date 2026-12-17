@@ -1,0 +1,46 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<div class="tabby-card tabby-card--narrow">
+    <div style="text-align: center; margin-bottom: 1.25rem;">
+        <div class="tabby-icon-circle" aria-hidden="true">&gt;_</div>
+        <h1>Sign in to Tabby Sync</h1>
+        <p class="tabby-subtitle">Manage your sync token and Tabby configurations</p>
+    </div>
+
+    {% if oidc_enabled and oidc_login_url %}
+        <a href="{{ oidc_login_url }}"
+           class="tabby-btn tabby-btn--primary tabby-btn--full"
+           id="portal-oidc-login-button">
+            Sign in with {{ oidc_provider_name }}
+        </a>
+        <div class="tabby-divider">or local account</div>
+    {% endif %}
+
+    {% if form.errors %}
+        <div class="tabby-token-alert" style="margin: 0 0 1rem; padding: 0.75rem 1rem;">
+            <p class="tabby-hint" style="color: var(--tabby-danger);">
+                Please enter a correct username and password.
+            </p>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'portal_login' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="tabby-form-group">
+            <label for="id_username">Username</label>
+            <input id="id_username" type="text" name="username" required autofocus
+                   autocomplete="username" value="{{ form.username.value|default:'' }}">
+        </div>
+        <div class="tabby-form-group">
+            <label for="id_password">Password</label>
+            <input id="id_password" type="password" name="password" required
+                   autocomplete="current-password">
+        </div>
+        <button type="submit" class="tabby-btn {% if not oidc_enabled %}tabby-btn--primary {% endif %}tabby-btn--full">
+            Sign in
+        </button>
+    </form>
+</div>
+{% endblock %}

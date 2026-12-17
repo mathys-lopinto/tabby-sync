@@ -16,7 +16,7 @@
 
 {% block branding %}
 <div id="site-name">
-    <a class="tabby-brand" href="{% url 'admin:index' %}">
+    <a class="tabby-brand" href="{% if site_url == '/sync/' %}{{ site_url }}{% else %}{% url 'admin:index' %}{% endif %}">
         <span class="tabby-brand-mark" aria-hidden="true">&gt;_</span>
         <span>{{ site_header|default:"Tabby Sync" }}</span>
     </a>

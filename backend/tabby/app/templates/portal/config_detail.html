@@ -1,7 +1,11 @@
 {% extends "portal/base.html" %}
 
 {% block content %}
-<a class="tabby-back-link" href="{{ back_url }}">&larr; {{ back_label }}</a>
+<nav class="tabby-breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ back_url }}">{{ back_label }}</a>
+    <span class="tabby-crumb-sep" aria-hidden="true">/</span>
+    <span class="tabby-crumb-current" aria-current="page">{{ config.name }}</span>
+</nav>
 
 <section class="tabby-portal-card">
     <div class="tabby-card-head">
@@ -24,41 +28,81 @@
             </p>
         </div>
         <div class="tabby-actions">
-            {% if is_owner and not is_active %}
-                <form method="post" action="{% url 'portal_config_set_active' config.pk %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
-                </form>
-            {% endif %}
-            <button type="button" class="tabby-btn tabby-btn--sm" data-dialog-open="rename-config-dialog">
-                Rename
-            </button>
-            {% if can_compare %}
+            {% if edit_mode %}
                 <a class="tabby-btn tabby-btn--sm"
-                   href="{% url 'portal_config_diff' %}?left={{ config.pk }}{% if active_tab == 'admin_configs' %}&from=admin{% endif %}">
-                    Compare
+                   href="{% url 'portal_config_detail' config.pk %}{% if from_admin %}?from=admin{% endif %}">
+                    View mode
                 </a>
+            {% else %}
+                {% if is_owner and not is_active %}
+                    <form method="post" action="{% url 'portal_config_set_active' config.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
+                    </form>
+                {% endif %}
+                <a class="tabby-btn tabby-btn--primary tabby-btn--sm"
+                   href="{% url 'portal_config_detail' config.pk %}?mode=edit{% if from_admin %}&from=admin{% endif %}">
+                    Edit YAML
+                </a>
+                <button type="button" class="tabby-btn tabby-btn--sm" data-dialog-open="rename-config-dialog">
+                    Rename
+                </button>
+                {% if can_compare %}
+                    <a class="tabby-btn tabby-btn--sm"
+                       href="{% url 'portal_config_diff' %}?left={{ config.pk }}&origin={{ config.pk }}{% if from_admin %}&from=admin{% endif %}">
+                        Compare
+                    </a>
+                {% endif %}
+                <button type="button" class="tabby-btn tabby-btn--sm" data-copy-target="config-yaml">
+                    Copy YAML
+                </button>
+                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_download' config.pk %}">
+                    Download .yaml
+                </a>
+                <button type="button"
+                        class="tabby-btn tabby-btn--danger tabby-btn--sm"
+                        data-confirm-action="{% url 'portal_config_delete' config.pk %}"
+                        data-confirm-title="Delete config &quot;{{ config.name }}&quot;?"
+                        data-confirm-message="This permanently deletes the stored configuration from the server."
+                        data-confirm-submit="Delete config"
+                        data-confirm-next="{{ back_url }}">
+                    Delete
+                </button>
             {% endif %}
-            <button type="button" class="tabby-btn tabby-btn--primary tabby-btn--sm" data-copy-target="config-yaml">
-                Copy YAML
-            </button>
-            <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_download' config.pk %}">
-                Download .yaml
-            </a>
-            <button type="button"
-                    class="tabby-btn tabby-btn--danger tabby-btn--sm"
-                    data-confirm-action="{% url 'portal_config_delete' config.pk %}"
-                    data-confirm-title="Delete config &quot;{{ config.name }}&quot;?"
-                    data-confirm-message="This permanently deletes the stored configuration from the server."
-                    data-confirm-submit="Delete config"
-                    data-confirm-next="{{ back_url }}">
-                Delete
-            </button>
         </div>
     </div>
 
-    <pre id="config-yaml" class="tabby-code">{{ highlighted_yaml }}</pre>
+    {% if edit_mode %}
+        <form method="post" action="{% url 'portal_config_edit' config.pk %}">
+            {% csrf_token %}
+            {% if from_admin %}
+                <input type="hidden" name="from" value="admin">
+            {% endif %}
+            <label class="tabby-field-label" for="config-yaml-editor">
+                Configuration Content (YAML / JSON &mdash; Tab inserts 2 spaces, Ctrl+S saves)
+            </label>
+            <textarea id="config-yaml-editor"
+                      name="content"
+                      class="tabby-code-editor"
+                      spellcheck="false"
+                      data-yaml-editor>{{ config.content }}</textarea>
+            <div class="tabby-card-footer">
+                <p class="tabby-hint">
+                    Saving updates this stored config immediately; Tabby Desktop clients pick it up on next sync.
+                </p>
+                <div class="tabby-actions">
+                    <a class="tabby-btn"
+                       href="{% url 'portal_config_detail' config.pk %}{% if from_admin %}?from=admin{% endif %}">
+                        Cancel
+                    </a>
+                    <button type="submit" class="tabby-btn tabby-btn--primary">Save changes</button>
+                </div>
+            </div>
+        </form>
+    {% else %}
+        <pre id="config-yaml" class="tabby-code">{{ highlighted_yaml }}</pre>
+    {% endif %}
 </section>
 {% endblock %}
 

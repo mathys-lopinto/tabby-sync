@@ -681,6 +681,10 @@ class TestPortalStaffViews:
         assert "Alice Example" in page
         assert "No local password" in page
         assert "Joined:" in page
+        assert "Access roles" in page
+        assert 'id="edit-user-active"' in page
+        assert 'id="edit-user-staff"' in page
+        assert 'id="edit-user-superuser"' not in page  # ops is staff, not superuser
 
         # Clearing the email and leaving the password blank keeps the password unchanged.
         client.post(

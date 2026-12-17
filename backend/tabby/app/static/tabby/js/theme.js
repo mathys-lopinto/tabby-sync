@@ -114,16 +114,19 @@
         if (emailInput) emailInput.value = trigger.getAttribute("data-edit-user-email") || "";
         if (passwordInput) passwordInput.value = "";
         if (passwordConfirm) passwordConfirm.value = "";
-        if (activeBox) activeBox.checked = trigger.getAttribute("data-edit-user-active") === "1";
-        if (staffBox) staffBox.checked = trigger.getAttribute("data-edit-user-staff") === "1";
-        if (superBox) superBox.checked = trigger.getAttribute("data-edit-user-superuser") === "1";
-        if (rolesWrap) {
-            if (isSelf) {
-                rolesWrap.setAttribute("hidden", "");
-            } else {
-                rolesWrap.removeAttribute("hidden");
-            }
+        if (activeBox) {
+            activeBox.checked = trigger.getAttribute("data-edit-user-active") === "1";
+            activeBox.disabled = isSelf;
         }
+        if (staffBox) {
+            staffBox.checked = trigger.getAttribute("data-edit-user-staff") === "1";
+            staffBox.disabled = isSelf;
+        }
+        if (superBox) {
+            superBox.checked = trigger.getAttribute("data-edit-user-superuser") === "1";
+            superBox.disabled = isSelf;
+        }
+        if (rolesWrap) rolesWrap.removeAttribute("hidden");
         if (selfNote) {
             if (isSelf) {
                 selfNote.removeAttribute("hidden");

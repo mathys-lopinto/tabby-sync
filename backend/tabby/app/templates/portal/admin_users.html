@@ -113,10 +113,14 @@
                             <td>
                                 {% if u.oidc_sub %}
                                     <span class="tabby-badge tabby-badge--ok">&bull; OIDC</span>
-                                    <div class="tabby-hint" title="{{ u.oidc_issuer }}">
-                                        {{ u.oidc_issuer|default:"—" }}
+                                    {% if u.oidc_issuer %}
+                                        <div class="tabby-hint tabby-truncate" title="{{ u.oidc_issuer }}">
+                                            {{ u.oidc_issuer }}
+                                        </div>
+                                    {% endif %}
+                                    <div class="tabby-hint" title="{{ u.oidc_sub }}">
+                                        sub <code>{{ u.oidc_sub|truncatechars:18 }}</code>
                                     </div>
-                                    <div class="tabby-hint"><code>{{ u.oidc_sub }}</code></div>
                                 {% else %}
                                     <span class="tabby-badge tabby-badge--muted">Local</span>
                                 {% endif %}
@@ -249,14 +253,15 @@
                    placeholder="alice@example.com">
         </div>
         <div class="tabby-form-group">
+            <div class="tabby-form-section-label">Access roles</div>
             <label class="tabby-checkbox-label">
                 <input type="checkbox" name="is_staff" value="1">
-                Staff access (manage users, configs, and server status)
+                Staff (manage users, configs, and server status)
             </label>
             {% if is_superuser %}
                 <label class="tabby-checkbox-label">
                     <input type="checkbox" name="is_superuser" value="1">
-                    Superuser access (full administrative privileges)
+                    Superuser (full administrative privileges)
                 </label>
             {% endif %}
         </div>
@@ -298,24 +303,26 @@
                    autocomplete="new-password">
         </div>
         <div class="tabby-form-group" data-edit-user-roles>
+            <div class="tabby-form-section-label">Access roles</div>
             <label class="tabby-checkbox-label">
                 <input id="edit-user-active" type="checkbox" name="is_active" value="1">
                 Active (can sign in and sync)
             </label>
             <label class="tabby-checkbox-label">
                 <input id="edit-user-staff" type="checkbox" name="is_staff" value="1">
-                Staff access (manage users, configs, and server status)
+                Staff (manage users, configs, and server status)
             </label>
             {% if is_superuser %}
                 <label class="tabby-checkbox-label">
                     <input id="edit-user-superuser" type="checkbox" name="is_superuser" value="1">
-                    Superuser access (full administrative privileges)
+                    Superuser (full administrative privileges)
                 </label>
             {% endif %}
+            <p class="tabby-hint tabby-form-note" data-edit-user-self-note hidden>
+                Your own Active / Staff / Superuser flags stay locked here so you cannot lock yourself out.
+                Edit another account (for example tabby-admin) to change roles.
+            </p>
         </div>
-        <p class="tabby-hint tabby-form-note" data-edit-user-self-note hidden>
-            Role flags cannot be changed on your own account to prevent lockout.
-        </p>
         <div class="tabby-dialog-actions">
             <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
             <button type="submit" class="tabby-btn tabby-btn--primary">Save changes</button>

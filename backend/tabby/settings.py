@@ -67,7 +67,7 @@ ROOT_URLCONF = "tabby.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "tabby" / "app" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -75,6 +75,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "tabby.app.context_processors.theme",
             ],
         },
     },
@@ -142,6 +143,7 @@ if _env_bool("SECURE_COOKIES", False):
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "public"
+TABBY_DEFAULT_PALETTE = _env_str("TABBY_DEFAULT_PALETTE", "tabby")
 
 # ---- OpenID Connect (opt-in; completely inactive when OIDC_ENABLED is False) ----
 OIDC_ENABLED = _env_bool("OIDC_ENABLED", False)

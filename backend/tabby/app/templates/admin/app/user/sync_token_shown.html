@@ -14,62 +14,66 @@
 {% endblock %}
 
 {% block content %}
+<div class="tabby-card">
 {% if token %}
-    <div style="max-width: 860px; margin: 2em auto; padding: 1.5em 2em;
-                border: 2px solid #b94a48; border-radius: 6px;
-                background: #fff4f4;">
-        <h1 style="margin-top: 0; color: #b94a48;">
-            Sync token for <em>{{ user_obj.username }}</em>
-        </h1>
-        <p style="font-size: 15px; line-height: 1.5;">
-            Copy this token now. It will not be shown again. Paste it into
-            Tabby desktop under <strong>Settings &rarr; Config sync &rarr;
-            Token</strong>.
-        </p>
+    <div class="tabby-card-head">
+        <div>
+            <h1>Sync token for <em>{{ user_obj.username }}</em></h1>
+            <p class="tabby-subtitle">
+                Configure Tabby desktop under <strong>Settings &rarr; Config sync</strong>.
+            </p>
+        </div>
+        <span class="tabby-badge tabby-badge--ok">Issued just now</span>
+    </div>
 
-        <div style="display: flex; gap: .5em; align-items: stretch;
-                    margin: 1.2em 0;">
-            <input id="sync-token" type="text" readonly value="{{ token }}"
-                   onclick="this.select()"
-                   style="flex: 1; padding: .7em 1em; font-family: monospace;
-                          font-size: 13px; border: 1px solid #999;
-                          border-radius: 4px; background: #fff;">
-            <button type="button" class="default"
-                    onclick="navigator.clipboard.writeText(document.getElementById('sync-token').value); this.innerText='Copied';">
-                Copy
+    {% if server_url %}
+        <label class="tabby-field-label" for="sync-server-url">Sync Server URL</label>
+        <div class="tabby-copy-row">
+            <input id="sync-server-url" class="tabby-mono-input" type="text" readonly value="{{ server_url }}">
+            <button type="button" class="tabby-btn" data-copy-target="sync-server-url">Copy</button>
+        </div>
+    {% endif %}
+
+    <div class="tabby-token-alert">
+        <h2>Copy this token now &mdash; shown once</h2>
+        <p class="tabby-hint">
+            Reloading this page discards the cleartext token. Only its SHA-256 hash is stored in the database.
+        </p>
+        <div class="tabby-copy-row">
+            <input id="sync-token" class="tabby-mono-input" type="text" readonly value="{{ token }}">
+            <button type="button" class="tabby-btn tabby-btn--primary" data-copy-target="sync-token">
+                Copy token
             </button>
         </div>
+    </div>
 
-        <p style="font-size: 13px; color: #666; margin-bottom: 1.2em;">
-            Reloading this page will discard the token. The hash stored in
-            the database cannot be turned back into the cleartext.
-        </p>
-
-        <p>
-            <a class="button" href="{% url 'admin:app_user_change' user_obj.pk %}">
-                Back to user
-            </a>
-            <a class="button" href="{% url 'admin:app_user_changelist' %}">
-                Back to users list
-            </a>
-        </p>
+    <div class="tabby-card-footer">
+        <div class="tabby-actions">
+            <a class="tabby-btn" href="{% url 'admin:app_user_change' user_obj.pk %}">Back to user</a>
+            <a class="tabby-btn" href="{% url 'admin:app_user_changelist' %}">Back to users list</a>
+        </div>
     </div>
 {% else %}
-    <div style="max-width: 860px; margin: 2em auto; padding: 1.5em 2em;
-                border: 1px solid #aaa; border-radius: 6px;
-                background: #fafafa;">
-        <h1 style="margin-top: 0;">Token no longer available</h1>
-        <p>
-            The cleartext token for <em>{{ user_obj.username }}</em> is only
-            displayed once, right after generation. If you missed it, go back
-            to the user page and click
-            <strong>Regenerate sync token</strong> to issue a new one.
-        </p>
-        <p>
-            <a class="button" href="{% url 'admin:app_user_change' user_obj.pk %}">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Token no longer available</h1>
+            <p class="tabby-subtitle">
+                The cleartext token for <em>{{ user_obj.username }}</em> is only displayed once, right after generation.
+            </p>
+        </div>
+        <span class="tabby-badge tabby-badge--muted">Hashed at rest</span>
+    </div>
+    <p>
+        If you missed or lost it, go back to the user page and click
+        <strong>Regenerate sync token</strong> to issue a new one.
+    </p>
+    <div class="tabby-card-footer">
+        <div class="tabby-actions">
+            <a class="tabby-btn tabby-btn--primary" href="{% url 'admin:app_user_change' user_obj.pk %}">
                 Back to user
             </a>
-        </p>
+        </div>
     </div>
 {% endif %}
+</div>
 {% endblock %}

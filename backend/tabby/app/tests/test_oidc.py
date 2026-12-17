@@ -787,7 +787,23 @@ class TestSelfServiceTokenPage:
         client.force_login(staff)
         r = client.get("/oidc/token/")
         assert r.status_code == 200
-        assert b"Django Admin" in r.content
+        html = r.content.decode()
+        assert "Django Admin" in html
+        assert 'id="rotate-token-dialog"' in html
+        assert 'data-copy-target="sync-server-url"' in html
+        assert 'data-tabby-palette="tabby"' in html
+        assert "0 configs" in html
+
+    def test_token_page_shows_synced_config_summary(self, client, oidc_enabled, user, config):
+        config.last_used_with_version = "1.0.215"
+        config.save()
+        client.force_login(user)
+        r = client.get("/oidc/token/")
+        assert r.status_code == 200
+        html = r.content.decode()
+        assert "1 config" in html
+        assert "laptop" in html
+        assert "1.0.215" in html
 
 
 @pytest.mark.django_db

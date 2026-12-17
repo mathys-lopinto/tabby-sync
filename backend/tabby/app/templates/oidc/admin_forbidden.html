@@ -5,21 +5,21 @@
 {% block nav-breadcrumbs %}{% endblock %}
 
 {% block content %}
-<div style="max-width: 640px; margin: 2em auto; padding: 1.5em 2em;
-            border: 1px solid var(--hairline-color, #ccc); border-radius: 6px;">
-    <h1 style="margin-top: 0;">Admin access required</h1>
-    <p>
+<div class="tabby-card tabby-card--narrow tabby-card--centered">
+    <div class="tabby-icon-circle tabby-icon-circle--danger" aria-hidden="true">!</div>
+    <h1>Admin access required</h1>
+    <p class="tabby-subtitle" style="margin-bottom: 1.5rem;">
         You are signed in as <strong>{{ user_obj.username }}</strong>, which does
         not have administrator privileges.
     </p>
-    <p style="display: flex; gap: .75em; align-items: center; flex-wrap: wrap;">
-        <a class="button default" href="{% url 'oidc_self_service_token' %}">
+    <div class="tabby-actions tabby-actions--center">
+        <a class="tabby-btn tabby-btn--primary" href="{% url 'oidc_self_service_token' %}">
             Manage my sync token
         </a>
-        <form method="post" action="{% url 'oidc_logout' %}" style="margin: 0;">
+        <form method="post" action="{% url 'oidc_logout' %}">
             {% csrf_token %}
-            <button type="submit" class="button">Log out</button>
+            <button type="submit" class="tabby-btn">Log out</button>
         </form>
-    </p>
+    </div>
 </div>
 {% endblock %}

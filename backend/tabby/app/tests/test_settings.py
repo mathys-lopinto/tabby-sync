@@ -190,3 +190,21 @@ def test_oidc_only_login_drops_model_backend(monkeypatch):
         OIDC_ONLY_LOGIN="True",
     )
     assert s.AUTHENTICATION_BACKENDS == ["tabby.app.oidc.TabbyOIDCBackend"]
+
+
+def test_default_palette_setting(monkeypatch):
+    s = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        TABBY_DEFAULT_PALETTE=None,
+    )
+    assert s.TABBY_DEFAULT_PALETTE == "tabby"
+
+    s2 = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        TABBY_DEFAULT_PALETTE="nord",
+    )
+    assert s2.TABBY_DEFAULT_PALETTE == "nord"

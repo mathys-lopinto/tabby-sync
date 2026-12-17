@@ -427,6 +427,13 @@ def self_service_token_view(request):
         )
 
     token = request.session.pop("self_service_sync_token", None)
+    user_configs = list(request.user.configs.order_by("-modified_at"))
+    latest_config = user_configs[0] if user_configs else None
+    config_names = [c.name for c in user_configs[:3]]
+    last_version = request.user.active_version or (
+        latest_config.last_used_with_version if latest_config else None
+    )
+
     context = {
         "site_header": admin.site.site_header,
         "site_title": admin.site.site_title,
@@ -436,6 +443,11 @@ def self_service_token_view(request):
         "server_url": request.build_absolute_uri("/").rstrip("/"),
         "is_staff": request.user.is_staff,
         "oidc_provider_name": getattr(settings, "OIDC_PROVIDER_NAME", "SSO"),
+        "oidc_linked": bool(request.user.oidc_sub),
+        "config_count": len(user_configs),
+        "config_names": config_names,
+        "last_synced_at": latest_config.modified_at if latest_config else None,
+        "last_version": last_version,
     }
     return render(request, "oidc/token.html", context)
 

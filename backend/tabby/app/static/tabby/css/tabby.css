@@ -500,6 +500,18 @@ body.login #container {
     color: var(--tabby-text);
 }
 
+.tabby-card a:not(.tabby-btn):link,
+.tabby-card a:not(.tabby-btn):visited {
+    color: var(--tabby-accent);
+    text-decoration: none;
+}
+
+.tabby-card a:not(.tabby-btn):hover,
+.tabby-card a:not(.tabby-btn):focus {
+    color: var(--tabby-accent-hover);
+    text-decoration: underline;
+}
+
 .tabby-subtitle {
     margin: 0.3rem 0 0;
     font-size: 0.875rem;

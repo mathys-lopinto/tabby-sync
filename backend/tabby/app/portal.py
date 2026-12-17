@@ -283,6 +283,40 @@ def portal_home(request):
         }
         for cfg in configs
     ]
+    by_id = {cfg.pk: cfg for cfg in configs}
+
+    selected_raw = request.GET.get("config", "").strip()
+    selected_cfg = by_id.get(int(selected_raw)) if selected_raw.isdigit() else None
+    if selected_cfg is None and configs:
+        selected_cfg = configs[0]
+
+    can_compare = len(configs) >= 2
+    pane_tab = request.GET.get("tab", "view").strip().lower()
+    if pane_tab not in ("view", "edit", "diff"):
+        pane_tab = "view"
+    if pane_tab == "diff" and not can_compare:
+        pane_tab = "view"
+
+    compare_cfg = None
+    compare_choices: list[Config] = []
+    diff_rows: list[dict] = []
+    diff_added = 0
+    diff_removed = 0
+    if selected_cfg and can_compare:
+        compare_choices = [c for c in configs if c.pk != selected_cfg.pk]
+        compare_raw = request.GET.get("compare", "").strip()
+        if compare_raw.isdigit():
+            candidate = by_id.get(int(compare_raw))
+            if candidate and candidate.pk != selected_cfg.pk:
+                compare_cfg = candidate
+        if compare_cfg is None and compare_choices:
+            compare_cfg = compare_choices[0]
+        if pane_tab == "diff" and compare_cfg is not None:
+            diff_rows, diff_added, diff_removed = build_config_diff(selected_cfg, compare_cfg)
+
+    selected_line_count = (
+        len(selected_cfg.content.splitlines()) if selected_cfg and selected_cfg.content else 0
+    )
 
     context = _portal_context(
         request,
@@ -293,7 +327,18 @@ def portal_home(request):
         oidc_linked=bool(request.user.oidc_sub),
         config_rows=config_rows,
         config_count=len(config_rows),
-        can_compare=len(config_rows) >= 2,
+        can_compare=can_compare,
+        selected_cfg=selected_cfg,
+        selected_is_active=bool(selected_cfg and selected_cfg.pk == active_id),
+        selected_size=format_size(selected_cfg.content) if selected_cfg else "0 B",
+        selected_line_count=selected_line_count,
+        selected_highlighted_yaml=highlight_yaml(selected_cfg.content) if selected_cfg else "",
+        pane_tab=pane_tab,
+        compare_cfg=compare_cfg,
+        compare_choices=compare_choices,
+        diff_rows=diff_rows,
+        diff_added=diff_added,
+        diff_removed=diff_removed,
     )
     return render(request, "portal/home.html", context)
 
@@ -344,20 +389,21 @@ def portal_config_detail(request, pk: int):
 def portal_config_edit(request, pk: int):
     cfg = _get_accessible_config(request, pk)
     from_admin = request.POST.get("from") == "admin" and request.user.is_staff
-    detail_url = reverse("portal_config_detail", args=[cfg.pk])
+    fallback = reverse("portal_config_detail", args=[cfg.pk])
     if from_admin:
-        detail_url = f"{detail_url}?from=admin"
+        fallback = f"{fallback}?from=admin"
+    target = _safe_next_url(request, request.POST.get("next"), fallback)
 
     content = request.POST.get("content")
     if content is None:
         messages.error(request, "Config content is required.")
-        return HttpResponseRedirect(detail_url)
+        return HttpResponseRedirect(target)
 
     # Normalize CRLF from browser textareas to LF so synced configs stay clean.
     cfg.content = content.replace("\r\n", "\n")
     cfg.save()
     messages.success(request, f'Saved changes to "{cfg.name}".')
-    return HttpResponseRedirect(detail_url)
+    return HttpResponseRedirect(target)
 
 
 @portal_login_required

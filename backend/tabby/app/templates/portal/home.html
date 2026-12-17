@@ -16,120 +16,293 @@
     </div>
 {% endif %}
 
-<div class="tabby-portal-grid">
-    <!-- Connection & Token -->
-    <section class="tabby-portal-card">
-        <div class="tabby-card-head">
-            <div>
-                <h1>Connection &amp; Token</h1>
-                <p class="tabby-subtitle">Tabby Desktop config sync credentials</p>
+<!-- Compact Sync Connection Strip -->
+<section class="tabby-conn-strip" aria-label="Sync connection">
+    <div class="tabby-conn-row">
+        <div class="tabby-conn-group">
+            <div class="tabby-conn-item">
+                <span class="tabby-conn-label">Sync URL</span>
+                <span class="tabby-conn-pill">
+                    <span id="sync-server-url">{{ server_url }}</span>
+                    <button type="button"
+                            class="tabby-conn-action"
+                            data-copy-target="sync-server-url"
+                            title="Copy Sync Server URL"
+                            aria-label="Copy Sync Server URL">Copy</button>
+                </span>
             </div>
-            <div class="tabby-badges">
-                {% if has_token %}
-                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
-                {% else %}
-                    <span class="tabby-badge tabby-badge--muted">No Token</span>
-                {% endif %}
-                {% if oidc_linked %}
-                    <span class="tabby-badge tabby-badge--accent">OIDC &middot; {{ oidc_provider_name }}</span>
-                {% endif %}
+            <span class="tabby-conn-sep" aria-hidden="true"></span>
+            <div class="tabby-conn-item">
+                <span class="tabby-conn-label">Token</span>
+                <span class="tabby-conn-pill">
+                    <span>{% if has_token %}&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;{% else %}None{% endif %}</span>
+                    <button type="button"
+                            class="tabby-conn-action tabby-conn-action--danger"
+                            data-confirm-action="{% url 'portal_regenerate_token' %}"
+                            data-confirm-title="Regenerate sync token?"
+                            data-confirm-message="Your current token will stop working immediately. Every Tabby desktop client using it will need the new token."
+                            data-confirm-submit="Rotate token">
+                        Rotate
+                    </button>
+                </span>
             </div>
-        </div>
-
-        <label class="tabby-field-label" for="sync-server-url">Sync Server URL</label>
-        <div class="tabby-copy-row">
-            <input id="sync-server-url" class="tabby-mono-input" type="text" readonly value="{{ server_url }}">
-            <button type="button" class="tabby-btn" data-copy-target="sync-server-url">Copy</button>
-        </div>
-
-        <label class="tabby-field-label" for="sync-token-masked">Sync Token (SHA-256 hashed)</label>
-        <div class="tabby-copy-row" style="margin-bottom: 0;">
-            <input id="sync-token-masked" class="tabby-mono-input" type="text" readonly disabled
-                   value="••••••••••••••••••••••••••••••••">
-            <button type="button"
-                    class="tabby-btn tabby-btn--danger"
-                    data-confirm-action="{% url 'portal_regenerate_token' %}"
-                    data-confirm-title="Regenerate sync token?"
-                    data-confirm-message="Your current token will stop working immediately. Every Tabby desktop client using it will need the new token."
-                    data-confirm-submit="Rotate token">
-                Rotate
-            </button>
-        </div>
-
-        <details class="tabby-setup-guide" open>
-            <summary>Tabby Desktop Setup</summary>
-            <ol>
-                <li>Open <strong>Settings &rarr; Config sync</strong> in Tabby Desktop.</li>
-                <li>Paste the <strong>Sync Server URL</strong> above and your sync token.</li>
-                <li>Enable auto-sync or click <strong>Sync now</strong> to push/pull configs.</li>
-            </ol>
-        </details>
-    </section>
-
-    <!-- My Synced Configs -->
-    <section class="tabby-portal-card">
-        <div class="tabby-card-head">
-            <div>
-                <h1>My Synced Configs</h1>
-                <p class="tabby-subtitle">
-                    {{ config_count }} config{{ config_count|pluralize }} stored for <strong>{{ user_obj.username }}</strong>
-                </p>
-            </div>
-            {% if can_compare %}
-                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_diff' %}">Compare configs</a>
+            {% if oidc_linked %}
+                <span class="tabby-badge tabby-badge--accent">OIDC &middot; {{ oidc_provider_name }}</span>
             {% endif %}
         </div>
 
-        {% if config_rows %}
-            <div class="tabby-cfg-list">
-                {% for row in config_rows %}
-                    <article class="tabby-cfg-item{% if row.is_active %} is-active{% endif %}">
-                        <div class="tabby-cfg-top">
-                            <span class="tabby-cfg-name">
-                                <a href="{% url 'portal_config_detail' row.obj.pk %}">{{ row.obj.name }}</a>
-                                {% if row.is_active %}
-                                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
-                                {% endif %}
-                            </span>
-                            <span class="tabby-hint">{{ row.size }}</span>
-                        </div>
-                        <div class="tabby-cfg-meta">
-                            {% if row.obj.last_used_with_version %}
-                                <span>Tabby {{ row.obj.last_used_with_version }}</span>
-                            {% endif %}
-                            <span>Updated {{ row.obj.modified_at|timesince }} ago</span>
-                        </div>
-                        <div class="tabby-actions">
-                            {% if not row.is_active %}
-                                <form method="post" action="{% url 'portal_config_set_active' row.obj.pk %}">
-                                    {% csrf_token %}
-                                    <button type="submit" class="tabby-btn tabby-btn--sm">Set active</button>
-                                </form>
-                            {% endif %}
-                            <a class="tabby-btn tabby-btn--sm{% if row.is_active %} tabby-btn--primary{% endif %}"
-                               href="{% url 'portal_config_detail' row.obj.pk %}">View YAML</a>
-                            <a class="tabby-btn tabby-btn--sm"
-                               href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit">Edit</a>
-                            <a class="tabby-btn tabby-btn--sm"
-                               href="{% url 'portal_config_download' row.obj.pk %}">Download .yaml</a>
+        <button type="button"
+                class="tabby-btn tabby-btn--sm"
+                data-toggle-target="tabby-setup-guide-panel"
+                aria-expanded="{% if not config_rows %}true{% else %}false{% endif %}"
+                aria-controls="tabby-setup-guide-panel">
+            Setup guide &#9662;
+        </button>
+    </div>
+
+    <div id="tabby-setup-guide-panel" class="tabby-conn-guide"{% if config_rows %} hidden{% endif %}>
+        <ol>
+            <li>Open <strong>Settings &rarr; Config sync</strong> in Tabby Desktop.</li>
+            <li>Paste the <strong>Sync URL</strong> above and your sync token (click <strong>Rotate</strong> if you need a fresh token).</li>
+            <li>Enable auto-sync or click <strong>Sync now</strong> to push/pull configs.</li>
+        </ol>
+    </div>
+</section>
+
+{% if selected_cfg %}
+<!-- Unified Single-Screen Master-Detail Workspace -->
+<section class="tabby-workspace" aria-label="My Synced Configs">
+    <aside class="tabby-ws-rail">
+        <div class="tabby-ws-rail-head">
+            <span class="tabby-ws-rail-title">My Configs</span>
+            <span class="tabby-ws-count">{{ config_count }}</span>
+        </div>
+
+        <div class="tabby-ws-list" role="list">
+            {% for row in config_rows %}
+                <div class="tabby-ws-item{% if row.obj.pk == selected_cfg.pk %} is-selected{% endif %}" role="listitem">
+                    {% if row.is_active %}
+                        <span class="tabby-star is-active" title="Active sync config" aria-label="Active sync config">&#9733;</span>
+                    {% else %}
+                        <form method="post" action="{% url 'portal_config_set_active' row.obj.pk %}" class="tabby-star-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'portal_home' %}?config={{ row.obj.pk }}">
+                            <button type="submit"
+                                    class="tabby-star is-inactive"
+                                    title="Set as active sync config"
+                                    aria-label="Set {{ row.obj.name }} as active sync config">&#9734;</button>
+                        </form>
+                    {% endif %}
+                    <a class="tabby-ws-link" href="{% url 'portal_home' %}?config={{ row.obj.pk }}">
+                        <span class="tabby-ws-name">{{ row.obj.name }}</span>
+                        <span class="tabby-ws-meta">
+                            {% if row.is_active %}Active &middot; {% endif %}
+                            {% if row.obj.last_used_with_version %}Tabby {{ row.obj.last_used_with_version }} &middot; {% endif %}
+                            {{ row.size }}
+                        </span>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="tabby-ws-rail-hint">
+            Click <span class="tabby-star-sample">&#9733;</span> / &#9734; to choose your active sync target.
+        </div>
+    </aside>
+
+    <div class="tabby-ws-pane" data-ws-pane data-config-id="{{ selected_cfg.pk }}">
+        <div class="tabby-ws-pane-head">
+            <div class="tabby-ws-title-wrap">
+                <div class="tabby-ws-title-row" data-inline-rename>
+                    {% if selected_is_active %}
+                        <span class="tabby-star is-active" title="Active sync config" aria-label="Active sync config">&#9733;</span>
+                    {% else %}
+                        <form method="post" action="{% url 'portal_config_set_active' selected_cfg.pk %}" class="tabby-star-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab={{ pane_tab }}">
+                            <button type="submit"
+                                    class="tabby-star is-inactive"
+                                    title="Set as active sync config"
+                                    aria-label="Set {{ selected_cfg.name }} as active sync config">&#9734;</button>
+                        </form>
+                    {% endif %}
+
+                    <div class="tabby-rename-display" data-inline-rename-display>
+                        <h1>{{ selected_cfg.name }}</h1>
+                        <button type="button"
+                                class="tabby-icon-btn tabby-pencil-btn"
+                                data-inline-rename-open
+                                title="Rename config"
+                                aria-label="Rename config">&#9998;</button>
+                        {% if selected_is_active %}
+                            <span class="tabby-badge tabby-badge--star">Active</span>
+                        {% endif %}
+                    </div>
+
+                    <form method="post"
+                          action="{% url 'portal_config_rename' selected_cfg.pk %}"
+                          class="tabby-inline-rename-form"
+                          data-inline-rename-form
+                          hidden>
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab={{ pane_tab }}">
+                        <input type="text"
+                               name="name"
+                               class="tabby-inline-rename-input"
+                               value="{{ selected_cfg.name }}"
+                               maxlength="255"
+                               required
+                               aria-label="Config name">
+                        <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm" title="Save name" aria-label="Save name">&#10003;</button>
+                        <button type="button" class="tabby-btn tabby-btn--sm" data-inline-rename-cancel title="Cancel rename" aria-label="Cancel rename">&#10005;</button>
+                    </form>
+                </div>
+
+                <p class="tabby-ws-sub">
+                    {{ selected_size }} &middot; {{ selected_line_count }} line{{ selected_line_count|pluralize }}
+                    {% if selected_cfg.last_used_with_version %}
+                        &middot; Tabby {{ selected_cfg.last_used_with_version }}
+                    {% endif %}
+                    &middot; Modified {{ selected_cfg.modified_at|date:"Y-m-d H:i" }} UTC
+                </p>
+            </div>
+
+            <div class="tabby-ws-controls">
+                <div class="tabby-seg" role="tablist" aria-label="Config mode">
+                    <a class="tabby-seg-item{% if pane_tab == 'view' %} is-active{% endif %}"
+                       href="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab=view"
+                       {% if pane_tab != 'diff' %}data-ws-tab="view"{% endif %}
+                       role="tab"
+                       aria-selected="{% if pane_tab == 'view' %}true{% else %}false{% endif %}">View</a>
+                    <a class="tabby-seg-item{% if pane_tab == 'edit' %} is-active{% endif %}"
+                       href="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab=edit"
+                       {% if pane_tab != 'diff' %}data-ws-tab="edit"{% endif %}
+                       role="tab"
+                       aria-selected="{% if pane_tab == 'edit' %}true{% else %}false{% endif %}">Edit</a>
+                    {% if can_compare %}
+                        <a class="tabby-seg-item{% if pane_tab == 'diff' %} is-active{% endif %}"
+                           href="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab=diff"
+                           role="tab"
+                           aria-selected="{% if pane_tab == 'diff' %}true{% else %}false{% endif %}">Diff</a>
+                    {% endif %}
+                </div>
+
+                <div class="tabby-icon-bar">
+                    {% if pane_tab != 'diff' %}
+                        <button type="button"
+                                class="tabby-icon-btn tabby-icon-btn--bordered"
+                                data-copy-target="config-yaml"
+                                data-ws-view-only
+                                {% if pane_tab == 'edit' %}hidden{% endif %}
+                                title="Copy YAML">Copy</button>
+                    {% endif %}
+                    <a class="tabby-icon-btn tabby-icon-btn--bordered"
+                       href="{% url 'portal_config_download' selected_cfg.pk %}"
+                       title="Download .yaml"
+                       aria-label="Download .yaml">&#8595;</a>
+                    <details class="tabby-menu">
+                        <summary class="tabby-icon-btn tabby-icon-btn--bordered" aria-label="More config actions" title="More actions">&#8943;</summary>
+                        <div class="tabby-menu-pop">
+                            <button type="button" class="tabby-menu-item" data-inline-rename-open>Rename config</button>
+                            <a class="tabby-menu-item" href="{% url 'portal_config_download' selected_cfg.pk %}">Download .yaml</a>
+                            <a class="tabby-menu-item" href="{% url 'portal_config_detail' selected_cfg.pk %}">Open standalone view</a>
+                            <div class="tabby-menu-sep"></div>
                             <button type="button"
-                                    class="tabby-btn tabby-btn--danger tabby-btn--sm"
-                                    data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
-                                    data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
+                                    class="tabby-menu-item tabby-menu-item--danger"
+                                    data-confirm-action="{% url 'portal_config_delete' selected_cfg.pk %}"
+                                    data-confirm-title="Delete config &quot;{{ selected_cfg.name }}&quot;?"
                                     data-confirm-message="This permanently removes this stored config from Tabby Sync. Local files on your machines are unaffected."
                                     data-confirm-submit="Delete config"
                                     data-confirm-next="{% url 'portal_home' %}">
-                                Delete
+                                Delete config
                             </button>
                         </div>
-                    </article>
-                {% endfor %}
+                    </details>
+                </div>
             </div>
-        {% else %}
-            <div class="tabby-empty">
-                No synced configs yet. Connect Tabby Desktop using the Server URL and your sync token to upload your first config.
-            </div>
-        {% endif %}
-    </section>
-</div>
+        </div>
+
+        <div class="tabby-ws-body">
+            {% if pane_tab == 'diff' and can_compare %}
+                <div class="tabby-ws-diff-bar">
+                    <form class="tabby-ws-diff-form" method="get" action="{% url 'portal_home' %}">
+                        <input type="hidden" name="config" value="{{ selected_cfg.pk }}">
+                        <input type="hidden" name="tab" value="diff">
+                        <label class="tabby-conn-label" for="ws-diff-compare">Compare against</label>
+                        <select id="ws-diff-compare" name="compare" class="tabby-search-input tabby-ws-diff-select" data-auto-submit>
+                            {% for peer in compare_choices %}
+                                <option value="{{ peer.pk }}"{% if compare_cfg and peer.pk == compare_cfg.pk %} selected{% endif %}>
+                                    {{ peer.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        {% if compare_cfg %}
+                            <a class="tabby-icon-btn tabby-icon-btn--bordered"
+                               href="{% url 'portal_home' %}?config={{ compare_cfg.pk }}&tab=diff&compare={{ selected_cfg.pk }}"
+                               title="Swap base and compare configs"
+                               aria-label="Swap configs">&#8644;</a>
+                        {% endif %}
+                        <noscript><button type="submit" class="tabby-btn tabby-btn--sm">Compare</button></noscript>
+                    </form>
+
+                    {% if compare_cfg %}
+                        <div class="tabby-badges">
+                            {% if diff_added or diff_removed %}
+                                <span class="tabby-badge tabby-badge--ok">+{{ diff_added }}</span>
+                                <span class="tabby-badge tabby-badge--danger">-{{ diff_removed }}</span>
+                            {% else %}
+                                <span class="tabby-badge tabby-badge--muted">Identical</span>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if not diff_rows %}
+                    <div class="tabby-empty">
+                        <strong>{{ selected_cfg.name }}</strong> and <strong>{{ compare_cfg.name }}</strong> have identical content.
+                    </div>
+                {% else %}
+                    <div class="tabby-diff-view" role="region" aria-label="Config diff">
+                        {% for row in diff_rows %}
+                            <div class="tabby-diff-line tabby-diff-line--{{ row.kind }}">{{ row.text }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% else %}
+                <div data-ws-panel="view"{% if pane_tab == 'edit' %} hidden{% endif %}>
+                    <pre id="config-yaml" class="tabby-code">{{ selected_highlighted_yaml }}</pre>
+                </div>
+
+                <div data-ws-panel="edit"{% if pane_tab != 'edit' %} hidden{% endif %}>
+                    <form method="post" action="{% url 'portal_config_edit' selected_cfg.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'portal_home' %}?config={{ selected_cfg.pk }}">
+                        <label class="visually-hidden" for="config-yaml-editor">Configuration YAML</label>
+                        <textarea id="config-yaml-editor"
+                                  name="content"
+                                  class="tabby-code-editor"
+                                  spellcheck="false"
+                                  data-yaml-editor>{{ selected_cfg.content }}</textarea>
+                        <div class="tabby-card-footer">
+                            <p class="tabby-hint">Tab = 2 spaces &middot; Ctrl+S to save</p>
+                            <div class="tabby-actions">
+                                <a class="tabby-btn tabby-btn--sm"
+                                   href="{% url 'portal_home' %}?config={{ selected_cfg.pk }}&tab=view"
+                                   data-ws-tab="view">Cancel</a>
+                                <button type="submit" class="tabby-btn tabby-btn--primary tabby-btn--sm">Save changes</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% else %}
+<section class="tabby-portal-card">
+    <div class="tabby-empty">
+        No synced configs yet for <strong>{{ user_obj.username }}</strong>. Connect Tabby Desktop using the Sync URL above and your sync token to upload your first config.
+    </div>
+</section>
+{% endif %}
 {% endblock %}

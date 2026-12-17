@@ -120,37 +120,45 @@
                             <td class="tabby-hint">
                                 {% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}Never{% endif %}
                             </td>
-                            <td>
-                                <div class="tabby-table-actions">
-                                    <button type="button"
-                                            class="tabby-btn tabby-btn--sm"
-                                            data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"
-                                            data-confirm-title="Rotate token for {{ u.username }}?"
-                                            data-confirm-message="This invalidates {{ u.username }}'s existing sync token immediately and shows the new token once."
-                                            data-confirm-submit="Rotate token">
-                                        Rotate
-                                    </button>
-                                    {% if u.oidc_sub %}
+                            <td class="tabby-menu-cell">
+                                <details class="tabby-menu">
+                                    <summary class="tabby-icon-btn tabby-icon-btn--bordered"
+                                             aria-label="Actions for {{ u.username }}"
+                                             title="Actions">&#8943;</summary>
+                                    <div class="tabby-menu-pop">
                                         <button type="button"
-                                                class="tabby-btn tabby-btn--sm"
-                                                data-confirm-action="{% url 'portal_admin_user_unlink_oidc' u.pk %}"
-                                                data-confirm-title="Unlink OIDC for {{ u.username }}?"
-                                                data-confirm-message="Clears the stored OIDC issuer and subject so the account can be re-matched on next SSO login."
-                                                data-confirm-submit="Unlink OIDC">
-                                            Unlink
+                                                class="tabby-menu-item"
+                                                data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"
+                                                data-confirm-title="Rotate token for {{ u.username }}?"
+                                                data-confirm-message="This invalidates {{ u.username }}'s existing sync token immediately and shows the new token once."
+                                                data-confirm-submit="Rotate token">
+                                            Rotate sync token
                                         </button>
-                                    {% endif %}
-                                    {% if u.pk != user_obj.pk %}
-                                        <form method="post" action="{% url 'portal_admin_user_toggle_active' u.pk %}">
-                                            {% csrf_token %}
-                                            <button type="submit" class="tabby-btn tabby-btn--sm">
-                                                {% if u.is_active %}Disable{% else %}Enable{% endif %}
+                                        {% if u.oidc_sub %}
+                                            <button type="button"
+                                                    class="tabby-menu-item"
+                                                    data-confirm-action="{% url 'portal_admin_user_unlink_oidc' u.pk %}"
+                                                    data-confirm-title="Unlink OIDC for {{ u.username }}?"
+                                                    data-confirm-message="Clears the stored OIDC issuer and subject so the account can be re-matched on next SSO login."
+                                                    data-confirm-submit="Unlink OIDC">
+                                                Unlink OIDC identity
                                             </button>
-                                        </form>
-                                    {% endif %}
-                                    <a class="tabby-btn tabby-btn--sm"
-                                       href="{% url 'admin:app_user_change' u.pk %}">Edit</a>
-                                </div>
+                                        {% endif %}
+                                        {% if u.pk != user_obj.pk %}
+                                            <form method="post" action="{% url 'portal_admin_user_toggle_active' u.pk %}">
+                                                {% csrf_token %}
+                                                <button type="submit" class="tabby-menu-item">
+                                                    {% if u.is_active %}Disable account{% else %}Enable account{% endif %}
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                        <div class="tabby-menu-sep"></div>
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'admin:app_user_change' u.pk %}">
+                                            Open in Django Admin &#8599;
+                                        </a>
+                                    </div>
+                                </details>
                             </td>
                         </tr>
                     {% endfor %}

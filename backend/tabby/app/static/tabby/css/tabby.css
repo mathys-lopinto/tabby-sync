@@ -1549,3 +1549,588 @@ html[data-theme="dark"] .tok-n { color: #fcd34d; }
         width: 100%;
     }
 }
+
+/* ================= MASTER-DETAIL WORKSPACE, STARS & OVERFLOW MENUS ================= */
+
+:root {
+    --tabby-star: #d97706;
+    --tabby-star-soft: rgba(217, 119, 6, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+        --tabby-star: #f5b942;
+        --tabby-star-soft: rgba(245, 185, 66, 0.15);
+    }
+}
+
+html[data-theme="dark"] {
+    --tabby-star: #f5b942;
+    --tabby-star-soft: rgba(245, 185, 66, 0.15);
+}
+
+.tabby-badge--star {
+    background: var(--tabby-star-soft);
+    color: var(--tabby-star);
+    border: 1px solid rgba(245, 185, 66, 0.35);
+}
+
+/* Compact Sync Connection Strip */
+.tabby-conn-strip {
+    background: var(--tabby-surface);
+    border: 1px solid var(--tabby-border);
+    border-radius: var(--tabby-radius);
+    padding: 0.7rem 1rem;
+    margin-bottom: 1rem;
+    box-shadow: var(--tabby-shadow);
+}
+
+.tabby-conn-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.tabby-conn-group {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.tabby-conn-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.tabby-conn-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--tabby-muted);
+    white-space: nowrap;
+}
+
+.tabby-conn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: var(--tabby-radius-sm);
+    background: var(--tabby-surface-alt);
+    border: 1px solid var(--tabby-border);
+    font-family: var(--font-family-monospace, ui-monospace, Consolas, monospace);
+    font-size: 0.8rem;
+    color: var(--tabby-text);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.tabby-conn-action {
+    border: none;
+    background: transparent;
+    padding: 0.1rem 0.25rem;
+    font-family: var(--font-family-primary, system-ui, sans-serif);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--tabby-accent);
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.tabby-conn-action:hover {
+    background: var(--tabby-accent-soft);
+}
+
+.tabby-conn-action--danger {
+    color: var(--tabby-danger);
+}
+
+.tabby-conn-action--danger:hover {
+    background: var(--tabby-danger-bg);
+}
+
+.tabby-conn-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--tabby-border);
+}
+
+.tabby-conn-guide {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--tabby-hairline);
+    font-size: 0.84rem;
+    color: var(--tabby-muted);
+}
+
+.tabby-conn-guide ol {
+    margin: 0 0 0 1.25rem;
+    padding: 0;
+    line-height: 1.65;
+}
+
+/* Unified Master-Detail Workspace */
+.tabby-workspace {
+    display: grid;
+    grid-template-columns: 276px minmax(0, 1fr);
+    background: var(--tabby-surface);
+    border: 1px solid var(--tabby-border);
+    border-radius: var(--tabby-radius);
+    box-shadow: var(--tabby-shadow);
+    min-height: 540px;
+}
+
+.tabby-ws-rail {
+    border-right: 1px solid var(--tabby-border);
+    background: var(--tabby-surface-alt);
+    border-radius: var(--tabby-radius) 0 0 var(--tabby-radius);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tabby-ws-rail-head {
+    padding: 0.85rem 1rem 0.75rem;
+    border-bottom: 1px solid var(--tabby-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.tabby-ws-rail-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--tabby-muted);
+}
+
+.tabby-ws-count {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--tabby-muted);
+    background: var(--tabby-surface);
+    border: 1px solid var(--tabby-border);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+}
+
+.tabby-ws-list {
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.tabby-ws-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.6rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition: background 0.12s, border-color 0.12s;
+}
+
+.tabby-ws-item:hover {
+    background: var(--tabby-surface);
+}
+
+.tabby-ws-item.is-selected {
+    background: var(--tabby-surface);
+    border-color: var(--tabby-accent);
+    box-shadow: inset 3px 0 0 var(--tabby-accent);
+}
+
+.tabby-ws-link {
+    min-width: 0;
+    flex: 1;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+}
+
+.tabby-ws-name {
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--tabby-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tabby-ws-item.is-selected .tabby-ws-name {
+    color: var(--tabby-accent);
+}
+
+.tabby-ws-meta {
+    font-size: 0.74rem;
+    color: var(--tabby-muted);
+    margin-top: 0.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tabby-ws-rail-hint {
+    margin-top: auto;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--tabby-hairline);
+    font-size: 0.74rem;
+    color: var(--tabby-muted);
+}
+
+.tabby-star-sample {
+    color: var(--tabby-star);
+}
+
+/* Star Active Indicator & Toggle */
+.tabby-star-form {
+    margin: 0;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.tabby-star {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 1.08rem;
+    line-height: 1.25;
+    flex-shrink: 0;
+}
+
+.tabby-star--sm {
+    font-size: 0.95rem;
+    margin-right: 0.25rem;
+}
+
+.tabby-star.is-active {
+    color: var(--tabby-star);
+}
+
+.tabby-star.is-inactive {
+    color: var(--tabby-muted);
+    opacity: 0.6;
+    cursor: pointer;
+    transition: color 0.12s, opacity 0.12s, transform 0.12s;
+}
+
+.tabby-star.is-inactive:hover {
+    color: var(--tabby-star);
+    opacity: 1;
+    transform: scale(1.12);
+}
+
+/* Right Workspace Pane */
+.tabby-ws-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tabby-ws-pane-head {
+    padding: 1rem 1.25rem 0.9rem;
+    border-bottom: 1px solid var(--tabby-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+}
+
+.tabby-ws-title-wrap {
+    min-width: 0;
+}
+
+.tabby-ws-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.tabby-rename-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.tabby-rename-display[hidden] {
+    display: none;
+}
+
+.tabby-ws-title-row h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--tabby-text);
+}
+
+.tabby-ws-sub {
+    margin: 0.25rem 0 0;
+    font-size: 0.8rem;
+    color: var(--tabby-muted);
+}
+
+.tabby-inline-rename-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+}
+
+.tabby-inline-rename-form[hidden] {
+    display: none;
+}
+
+.tabby-inline-rename-input {
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--tabby-radius-sm);
+    border: 1.5px solid var(--tabby-accent);
+    background: var(--tabby-surface-alt);
+    color: var(--tabby-text);
+    font-size: 0.95rem;
+    font-weight: 600;
+    width: 200px;
+    max-width: 60vw;
+}
+
+.tabby-ws-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+/* Segmented View | Edit | Diff Toggle */
+.tabby-seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--tabby-bg);
+    border: 1px solid var(--tabby-border);
+    gap: 2px;
+}
+
+.tabby-seg-item {
+    padding: 0.3rem 0.78rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--tabby-muted) !important;
+    text-decoration: none !important;
+    transition: background 0.12s, color 0.12s;
+}
+
+.tabby-seg-item:hover {
+    color: var(--tabby-text) !important;
+}
+
+.tabby-seg-item.is-active {
+    background: var(--tabby-surface-alt);
+    color: var(--tabby-accent) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* Quiet Icon Bar & Overflow Menu */
+.tabby-icon-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-left: 0.55rem;
+    border-left: 1px solid var(--tabby-border);
+}
+
+.tabby-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    height: 30px;
+    min-width: 30px;
+    padding: 0 0.55rem;
+    border-radius: var(--tabby-radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--tabby-muted) !important;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none !important;
+    list-style: none;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.tabby-icon-btn[hidden] {
+    display: none;
+}
+
+.tabby-icon-btn::-webkit-details-marker {
+    display: none;
+}
+
+.tabby-icon-btn--bordered {
+    border-color: var(--tabby-border);
+    background: var(--tabby-surface-alt);
+    color: var(--tabby-text) !important;
+}
+
+.tabby-icon-btn:hover {
+    border-color: var(--tabby-accent);
+    color: var(--tabby-accent) !important;
+    background: var(--tabby-surface-alt);
+}
+
+.tabby-pencil-btn {
+    height: 26px;
+    min-width: 26px;
+    padding: 0;
+    font-size: 0.88rem;
+}
+
+.tabby-menu {
+    position: relative;
+    display: inline-block;
+}
+
+.tabby-menu-cell {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.tabby-menu-pop {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 5px);
+    min-width: 190px;
+    background: var(--tabby-surface);
+    border: 1px solid var(--tabby-border);
+    border-radius: 9px;
+    padding: 0.32rem;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+    z-index: 30;
+    text-align: left;
+}
+
+.tabby-menu.is-dropup .tabby-menu-pop {
+    top: auto;
+    bottom: calc(100% + 5px);
+}
+
+.tabby-menu-pop form {
+    margin: 0;
+}
+
+.tabby-menu-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--tabby-text) !important;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 500 !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: background 0.1s;
+}
+
+.tabby-menu-item:hover {
+    background: var(--tabby-surface-alt);
+    text-decoration: none !important;
+}
+
+.tabby-menu-item--danger {
+    color: var(--tabby-danger) !important;
+}
+
+.tabby-menu-item--danger:hover {
+    background: var(--tabby-danger-bg);
+}
+
+.tabby-menu-sep {
+    height: 1px;
+    background: var(--tabby-border);
+    margin: 0.28rem 0;
+}
+
+/* Workspace Body & Inline Diff */
+.tabby-ws-body {
+    padding: 1rem 1.25rem 1.25rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tabby-ws-diff-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+}
+
+.tabby-ws-diff-form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 0;
+}
+
+.tabby-ws-diff-select {
+    flex: 0 1 auto;
+    min-width: 180px;
+}
+
+/* Allow row overflow menus to escape the table wrapper cleanly on desktop */
+@media (min-width: 761px) {
+    .tabby-table-wrap {
+        overflow: visible;
+    }
+}
+
+@media (max-width: 860px) {
+    .tabby-workspace {
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+
+    .tabby-ws-rail {
+        border-right: none;
+        border-bottom: 1px solid var(--tabby-border);
+        border-radius: var(--tabby-radius) var(--tabby-radius) 0 0;
+    }
+
+    .tabby-ws-rail-hint {
+        display: none;
+    }
+
+    .tabby-conn-sep {
+        display: none;
+    }
+
+    .tabby-icon-bar {
+        padding-left: 0;
+        border-left: none;
+    }
+}

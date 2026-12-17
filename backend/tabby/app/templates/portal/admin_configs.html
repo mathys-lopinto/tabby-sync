@@ -52,10 +52,10 @@
                     {% for row in config_rows %}
                         <tr>
                             <td>
-                                <a href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">{{ row.obj.name }}</a>
                                 {% if row.is_active %}
-                                    <span class="tabby-badge tabby-badge--ok">&bull; Active</span>
+                                    <span class="tabby-star tabby-star--sm is-active" title="Active sync config" aria-label="Active sync config">&#9733;</span>
                                 {% endif %}
+                                <a href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">{{ row.obj.name }}</a>
                             </td>
                             <td>
                                 <a href="{% url 'portal_admin_configs' %}?user={{ row.obj.user_id }}">{{ row.obj.user.username }}</a>
@@ -63,24 +63,30 @@
                             <td class="tabby-hint">{{ row.obj.last_used_with_version|default:"—" }}</td>
                             <td class="tabby-hint">{{ row.size }}</td>
                             <td class="tabby-hint">{{ row.obj.modified_at|timesince }} ago</td>
-                            <td>
-                                <div class="tabby-table-actions">
-                                    <a class="tabby-btn tabby-btn--sm"
-                                       href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">View</a>
-                                    <a class="tabby-btn tabby-btn--sm"
-                                       href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit&from=admin">Edit</a>
-                                    <a class="tabby-btn tabby-btn--sm"
-                                       href="{% url 'portal_config_download' row.obj.pk %}">Download</a>
-                                    <button type="button"
-                                            class="tabby-btn tabby-btn--danger tabby-btn--sm"
-                                            data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
-                                            data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
-                                            data-confirm-message="Permanently delete {{ row.obj.user.username }}'s stored config &quot;{{ row.obj.name }}&quot;?"
-                                            data-confirm-submit="Delete config"
-                                            data-confirm-next="{{ request.get_full_path }}">
-                                        Delete
-                                    </button>
-                                </div>
+                            <td class="tabby-menu-cell">
+                                <details class="tabby-menu">
+                                    <summary class="tabby-icon-btn tabby-icon-btn--bordered"
+                                             aria-label="Actions for {{ row.obj.name }}"
+                                             title="Actions">&#8943;</summary>
+                                    <div class="tabby-menu-pop">
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_detail' row.obj.pk %}?from=admin">View YAML</a>
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_detail' row.obj.pk %}?mode=edit&from=admin">Edit YAML</a>
+                                        <a class="tabby-menu-item"
+                                           href="{% url 'portal_config_download' row.obj.pk %}">Download .yaml</a>
+                                        <div class="tabby-menu-sep"></div>
+                                        <button type="button"
+                                                class="tabby-menu-item tabby-menu-item--danger"
+                                                data-confirm-action="{% url 'portal_config_delete' row.obj.pk %}"
+                                                data-confirm-title="Delete config &quot;{{ row.obj.name }}&quot;?"
+                                                data-confirm-message="Permanently delete {{ row.obj.user.username }}'s stored config &quot;{{ row.obj.name }}&quot;?"
+                                                data-confirm-submit="Delete config"
+                                                data-confirm-next="{{ request.get_full_path }}">
+                                            Delete config
+                                        </button>
+                                    </div>
+                                </details>
                             </td>
                         </tr>
                     {% endfor %}

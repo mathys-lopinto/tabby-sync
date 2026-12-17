@@ -174,8 +174,10 @@ class TestMySyncHomeAndConfigs:
         r = client.get("/sync/")
         assert r.status_code == 200
         html = r.content.decode()
-        assert "Connection &amp; Token" in html
+        assert "Sync URL" in html
         assert "laptop" in html
+        assert "tabby-star is-active" in html
+        assert "data-inline-rename-open" in html
         assert "secret-other" not in html
         assert "/sync/admin/users/" not in html
         assert 'data-tabby-palette="tabby"' in html
@@ -211,29 +213,32 @@ class TestMySyncHomeAndConfigs:
         other_cfg = Config.objects.create(user=other_user, name="bobs-box", content="version: 7\n")
         client.force_login(user)
 
-        # Own config: 200 detail (YAML-tinted & HTML-escaped) + downloadable YAML attachment.
+        # Own config: 200 detail (YAML-tinted & HTML-escaped) + inline rename + segmented tabs.
         r_detail = client.get(f"/sync/configs/{config.pk}/")
         assert r_detail.status_code == 200
         assert b"laptop" in r_detail.content
         assert b"{&quot;x&quot;:1}" in r_detail.content
-        assert b"Edit YAML" in r_detail.content
+        assert b"data-inline-rename-open" in r_detail.content
 
-        # Edit mode renders textarea, hides secondary toolbar actions, and POST saves LF content.
+        # Edit mode renders textarea, hides icon bar, and POST saves LF content.
         r_edit_page = client.get(f"/sync/configs/{config.pk}/?mode=edit")
         assert r_edit_page.status_code == 200
         assert b'id="config-yaml-editor"' in r_edit_page.content
-        assert b"Download .yaml" not in r_edit_page.content
-        assert b'data-dialog-open="rename-config-dialog"' not in r_edit_page.content
+        assert b"tabby-icon-bar" not in r_edit_page.content
 
         r_missing = client.post(f"/sync/configs/{config.pk}/edit/", data={}, follow=True)
         assert b"Config content is required" in r_missing.content
 
         r_save = client.post(
             f"/sync/configs/{config.pk}/edit/",
-            data={"content": "version: 7\r\ntheme: dark\r\n"},
+            data={
+                "content": "version: 7\r\ntheme: dark\r\n",
+                "next": f"/sync/?config={config.pk}",
+            },
             follow=True,
         )
         assert r_save.status_code == 200
+        assert r_save.redirect_chain[-1][0] == f"/sync/?config={config.pk}"
         assert b"Saved changes" in r_save.content
         config.refresh_from_db()
         assert config.content == "version: 7\ntheme: dark\n"
@@ -279,10 +284,14 @@ class TestMySyncHomeAndConfigs:
         user.refresh_from_db()
         assert user.active_config is None
 
-    def test_home_pins_active_config_first_and_links_edit(
+    def test_home_workspace_pins_active_and_supports_inline_tabs(
         self, client, user, config, portal_enabled
     ):
-        newer = Config.objects.create(user=user, name="newer-box", content="version: 7\n")
+        config.content = "version: 7\ntheme: dark\n"
+        config.save()
+        newer = Config.objects.create(
+            user=user, name="newer-box", content="version: 7\ntheme: light\n"
+        )
         user.active_config = config
         user.save()
         client.force_login(user)
@@ -290,7 +299,29 @@ class TestMySyncHomeAndConfigs:
         r = client.get("/sync/")
         html = r.content.decode()
         assert html.index(config.name) < html.index(newer.name)
-        assert f"/sync/configs/{config.pk}/?mode=edit" in html
+        assert f"/sync/?config={config.pk}&tab=edit" in html
+        assert f"/sync/?config={config.pk}&tab=diff" in html
+        assert "tabby-star is-active" in html
+        assert "tabby-star is-inactive" in html
+
+        # In-place diff tab inside the workspace.
+        r_diff = client.get(f"/sync/?config={config.pk}&tab=diff&compare={newer.pk}")
+        assert r_diff.status_code == 200
+        diff_html = r_diff.content.decode()
+        assert "-theme: dark" in diff_html
+        assert "+theme: light" in diff_html
+        assert "+1" in diff_html and "-1" in diff_html
+
+        # Invalid tab falls back to view cleanly.
+        r_invalid = client.get(f"/sync/?config={newer.pk}&tab=bogus")
+        assert r_invalid.status_code == 200
+        assert b'data-ws-panel="view"' in r_invalid.content
+
+        # Diff tab with only one config falls back to view.
+        newer.delete()
+        r_single = client.get(f"/sync/?config={config.pk}&tab=diff")
+        assert r_single.status_code == 200
+        assert b'data-ws-panel="view"' in r_single.content
 
     def test_rename_config_validation_and_scoping(
         self, client, user, other_user, config, portal_enabled

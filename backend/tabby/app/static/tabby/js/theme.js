@@ -88,10 +88,139 @@
         dialog.showModal();
     }
 
+    function closeAllMenus(except) {
+        var menus = document.querySelectorAll("details.tabby-menu[open]");
+        for (var i = 0; i < menus.length; i++) {
+            if (menus[i] !== except) {
+                menus[i].removeAttribute("open");
+                menus[i].classList.remove("is-dropup");
+            }
+        }
+    }
+
+    function openInlineRename(trigger) {
+        var scope = trigger.closest("[data-ws-pane], .tabby-portal-card") || document;
+        var container = scope.querySelector("[data-inline-rename]");
+        if (!container) return;
+        var display = container.querySelector("[data-inline-rename-display]");
+        var form = container.querySelector("[data-inline-rename-form]");
+        if (!display || !form) return;
+        display.setAttribute("hidden", "");
+        form.removeAttribute("hidden");
+        var input = form.querySelector('input[name="name"]');
+        if (input) {
+            input.focus();
+            input.select();
+        }
+    }
+
+    function closeInlineRename(container) {
+        if (!container) return;
+        var display = container.querySelector("[data-inline-rename-display]");
+        var form = container.querySelector("[data-inline-rename-form]");
+        if (!display || !form) return;
+        form.setAttribute("hidden", "");
+        display.removeAttribute("hidden");
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         applyPalette(document.documentElement.dataset.palette);
 
+        var yamlEditor = document.querySelector("[data-yaml-editor]");
+        var editorDirty = false;
+        if (yamlEditor) {
+            yamlEditor.addEventListener("input", function () {
+                editorDirty = true;
+            });
+            var editorForm = yamlEditor.closest("form");
+            if (editorForm) {
+                editorForm.addEventListener("submit", function () {
+                    editorDirty = false;
+                });
+            }
+            window.addEventListener("beforeunload", function (event) {
+                if (editorDirty) {
+                    event.preventDefault();
+                    event.returnValue = "";
+                }
+            });
+        }
+
+        function switchWorkspaceTab(pane, mode) {
+            var viewPanel = pane.querySelector('[data-ws-panel="view"]');
+            var editPanel = pane.querySelector('[data-ws-panel="edit"]');
+            if (!viewPanel || !editPanel) return false;
+            if (mode === "view" && editorDirty) {
+                if (!window.confirm("Discard unsaved YAML changes?")) {
+                    return true;
+                }
+                editorDirty = false;
+            }
+            var isEdit = mode === "edit";
+            if (isEdit) {
+                viewPanel.setAttribute("hidden", "");
+                editPanel.removeAttribute("hidden");
+            } else {
+                editPanel.setAttribute("hidden", "");
+                viewPanel.removeAttribute("hidden");
+            }
+            var tabs = pane.querySelectorAll("[data-ws-tab]");
+            for (var i = 0; i < tabs.length; i++) {
+                var t = tabs[i];
+                if (t.classList.contains("tabby-seg-item")) {
+                    var active = t.getAttribute("data-ws-tab") === mode;
+                    t.classList.toggle("is-active", active);
+                    t.setAttribute("aria-selected", active ? "true" : "false");
+                }
+            }
+            var viewOnly = pane.querySelectorAll("[data-ws-view-only]");
+            for (var j = 0; j < viewOnly.length; j++) {
+                if (isEdit) {
+                    viewOnly[j].setAttribute("hidden", "");
+                } else {
+                    viewOnly[j].removeAttribute("hidden");
+                }
+            }
+            var cfgId = pane.getAttribute("data-config-id");
+            if (cfgId && window.history && window.history.replaceState) {
+                var nextUrl = "/sync/?config=" + encodeURIComponent(cfgId) + (isEdit ? "&tab=edit" : "");
+                window.history.replaceState(null, "", nextUrl);
+            }
+            if (isEdit && yamlEditor) {
+                yamlEditor.focus();
+            }
+            return true;
+        }
+
+        document.addEventListener(
+            "toggle",
+            function (event) {
+                var details = event.target;
+                if (!details || !details.matches || !details.matches("details.tabby-menu")) return;
+                if (details.open) {
+                    closeAllMenus(details);
+                    var rect = details.getBoundingClientRect();
+                    var spaceBelow = window.innerHeight - rect.bottom;
+                    details.classList.toggle("is-dropup", spaceBelow < 180);
+                } else {
+                    details.classList.remove("is-dropup");
+                }
+            },
+            true
+        );
+
+        document.addEventListener("change", function (event) {
+            if (event.target && event.target.matches("[data-auto-submit]")) {
+                var form = event.target.closest("form");
+                if (form) form.submit();
+            }
+        });
+
         document.addEventListener("click", function (event) {
+            if (!event.target.closest("details.tabby-menu")) {
+                closeAllMenus(null);
+            }
+
             var paletteBtn = event.target.closest("[data-tabby-palette]");
             if (paletteBtn) {
                 var next = paletteBtn.getAttribute("data-tabby-palette");
@@ -104,6 +233,43 @@
                 return;
             }
 
+            var toggleBtn = event.target.closest("[data-toggle-target]");
+            if (toggleBtn) {
+                var panel = document.getElementById(toggleBtn.getAttribute("data-toggle-target"));
+                if (panel) {
+                    var opening = panel.hasAttribute("hidden");
+                    if (opening) {
+                        panel.removeAttribute("hidden");
+                    } else {
+                        panel.setAttribute("hidden", "");
+                    }
+                    toggleBtn.setAttribute("aria-expanded", opening ? "true" : "false");
+                }
+                return;
+            }
+
+            var renameOpen = event.target.closest("[data-inline-rename-open]");
+            if (renameOpen) {
+                closeAllMenus(null);
+                openInlineRename(renameOpen);
+                return;
+            }
+
+            var renameCancel = event.target.closest("[data-inline-rename-cancel]");
+            if (renameCancel) {
+                closeInlineRename(renameCancel.closest("[data-inline-rename]"));
+                return;
+            }
+
+            var wsTab = event.target.closest("[data-ws-tab]");
+            if (wsTab && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+                var pane = wsTab.closest("[data-ws-pane]");
+                if (pane && switchWorkspaceTab(pane, wsTab.getAttribute("data-ws-tab"))) {
+                    event.preventDefault();
+                    return;
+                }
+            }
+
             var copyBtn = event.target.closest("[data-copy-target]");
             if (copyBtn) {
                 var target = document.getElementById(copyBtn.getAttribute("data-copy-target"));
@@ -113,6 +279,7 @@
 
             var openBtn = event.target.closest("[data-dialog-open]");
             if (openBtn) {
+                closeAllMenus(null);
                 var dialog = document.getElementById(openBtn.getAttribute("data-dialog-open"));
                 if (dialog && typeof dialog.showModal === "function") {
                     dialog.showModal();
@@ -122,6 +289,7 @@
 
             var confirmBtn = event.target.closest("[data-confirm-action]");
             if (confirmBtn) {
+                closeAllMenus(null);
                 openConfirmDialog(confirmBtn);
                 return;
             }
@@ -151,26 +319,6 @@
             }
         });
 
-        var yamlEditor = document.querySelector("[data-yaml-editor]");
-        var editorDirty = false;
-        if (yamlEditor) {
-            yamlEditor.addEventListener("input", function () {
-                editorDirty = true;
-            });
-            var editorForm = yamlEditor.closest("form");
-            if (editorForm) {
-                editorForm.addEventListener("submit", function () {
-                    editorDirty = false;
-                });
-            }
-            window.addEventListener("beforeunload", function (event) {
-                if (editorDirty) {
-                    event.preventDefault();
-                    event.returnValue = "";
-                }
-            });
-        }
-
         document.addEventListener("keydown", function (event) {
             if (event.target && event.target.matches("[data-yaml-editor]")) {
                 if (event.key === "Tab") {
@@ -194,6 +342,11 @@
                 }
             }
             if (event.key !== "Escape") return;
+            closeAllMenus(null);
+            var openRenames = document.querySelectorAll("[data-inline-rename]");
+            for (var r = 0; r < openRenames.length; r++) {
+                closeInlineRename(openRenames[r]);
+            }
             var drawer = document.getElementById("tabby-mobile-drawer");
             var menuBtn = document.querySelector("[data-mobile-menu-toggle]");
             if (drawer && !drawer.hasAttribute("hidden")) {

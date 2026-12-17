@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="tabby-default-palette" content="{{ tabby_default_palette|default:'tabby' }}">
 <title>{{ title }} | Tabby Sync</title>
+{# Reuse Django Admin light/dark/auto machinery; fonts come from tabby.css (--font-family-*). #}
 <link rel="stylesheet" href="{% static 'admin/css/dark_mode.css' %}">
 <script src="{% static 'admin/js/theme.js' %}"></script>
 <script src="{% static 'tabby/js/theme.js' %}"></script>

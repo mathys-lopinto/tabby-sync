@@ -1,47 +1,39 @@
 /*
  * Tabby Sync — lightweight theme & UI system
  * Pure CSS custom properties, zero build step, 3 palettes x Light/Dark/Auto.
+ *
+ * Typography follows Django Admin: reuse --font-family-primary / --font-family-monospace
+ * and Admin's 0.875rem body size. Portal pages define those vars here because they do
+ * not load admin/css/base.css.
  */
 
-/* ================= TYPOGRAPHY TOKENS ================= */
+/* ================= FOUNDATION (Django-aligned) ================= */
 
 :root {
-    --tabby-font-sans:
+    /* Same stacks as django.contrib.admin static admin/css/base.css */
+    --font-family-primary:
         "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif,
-        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-    --tabby-font-mono:
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+        "Noto Color Emoji";
+    --font-family-monospace:
         ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
         "Roboto Mono", "Oxygen Mono", "Ubuntu Monospace", "Source Code Pro",
         "Fira Mono", "Droid Sans Mono", "Courier New", monospace,
-        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+        "Noto Color Emoji";
 
-    /* Keep Django Admin font vars in sync on portal pages (no base.css load). */
-    --font-family-primary: var(--tabby-font-sans);
-    --font-family-monospace: var(--tabby-font-mono);
-
-    /* Tight type scale */
-    --tabby-text-2xs: 0.72rem; /* badges, micro labels */
-    --tabby-text-xs: 0.78rem;  /* pills, secondary chrome */
-    --tabby-text-sm: 0.82rem;  /* menus, code, hints, meta */
-    --tabby-text-md: 0.875rem; /* body (matches Django Admin) */
-    --tabby-text-lg: 1rem;     /* brand, dialog/card titles */
-    --tabby-text-xl: 1.15rem;  /* page titles */
-    --tabby-text-2xl: 1.35rem; /* rare hero */
+    /* Compact scale anchored on Admin body (0.875rem) */
+    --tabby-text-2xs: 0.72rem;
+    --tabby-text-xs: 0.78rem;
+    --tabby-text-sm: 0.82rem;
+    --tabby-text-md: 0.875rem;
+    --tabby-text-lg: 1rem;
+    --tabby-text-xl: 1.15rem;
+    --tabby-text-2xl: 1.35rem;
 
     --tabby-leading: 1.5;
     --tabby-leading-tight: 1.25;
     --tabby-leading-code: 1.55;
-}
-
-/* Force form controls / menus onto the shared face (browsers often ignore inherit). */
-button,
-input,
-select,
-textarea,
-summary {
-    font-family: inherit;
-    font-size: inherit;
-    line-height: inherit;
 }
 
 /* ================= LIGHT MODE PALETTES ================= */
@@ -310,13 +302,6 @@ html[data-theme="auto"] {
 
 /* ================= DJANGO ADMIN MODERN POLISH ================= */
 
-/* Align Admin body with the shared type scale (base.css already uses --font-family-*). */
-body {
-    font-family: var(--font-family-primary);
-    font-size: var(--tabby-text-md);
-    line-height: var(--tabby-leading);
-}
-
 #header {
     border-bottom: 1px solid var(--tabby-border);
     padding: 10px 24px;
@@ -349,7 +334,7 @@ body {
     background: var(--tabby-accent-soft);
     border: 1px solid var(--tabby-accent);
     color: var(--tabby-accent);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-xs);
     font-weight: 800;
     line-height: 1;
@@ -434,6 +419,7 @@ input[type="submit"].default:hover,
     border-color: var(--tabby-accent-hover);
 }
 
+/* Theme Admin form fields; leave font face/size to Django base.css. */
 input[type="text"],
 input[type="password"],
 input[type="email"],
@@ -444,9 +430,6 @@ textarea {
     background: var(--tabby-surface-alt);
     border: 1px solid var(--tabby-border);
     color: var(--tabby-text);
-    font-family: inherit;
-    font-size: inherit;
-    line-height: inherit;
 }
 
 :focus-visible {
@@ -624,7 +607,7 @@ body.login #container {
     flex: 1;
     min-width: 0;
     padding: 0.65rem 0.85rem !important;
-    font-family: var(--tabby-font-mono) !important;
+    font-family: var(--font-family-monospace) !important;
     font-size: var(--tabby-text-sm) !important;
     line-height: var(--tabby-leading-code) !important;
     background: var(--tabby-surface-alt) !important;
@@ -802,7 +785,7 @@ body.login #container {
     background: var(--tabby-accent-soft);
     border: 1px solid var(--tabby-accent);
     color: var(--tabby-accent);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-lg);
     font-weight: 800;
 }
@@ -876,10 +859,21 @@ body.login #container {
     min-height: 100vh;
     background: var(--tabby-bg);
     color: var(--tabby-text);
-    font-family: var(--tabby-font-sans);
-    font-size: var(--tabby-text-md);
+    font-family: var(--font-family-primary);
+    font-size: var(--tabby-text-md); /* Django Admin body size */
     line-height: var(--tabby-leading);
     overflow-x: hidden;
+}
+
+/* Portal-only: UA stylesheets often ignore font inherit on form controls. */
+.tabby-portal-body button,
+.tabby-portal-body input,
+.tabby-portal-body select,
+.tabby-portal-body textarea,
+.tabby-portal-body summary {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
 }
 
 .visually-hidden {
@@ -1211,7 +1205,7 @@ body.login #container {
     border-radius: 8px;
     background: var(--tabby-surface-alt);
     border: 1px solid var(--tabby-border);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-sm);
     line-height: var(--tabby-leading-code);
     color: var(--tabby-text);
@@ -1241,7 +1235,7 @@ body.login #container {
     border-radius: 8px;
     background: var(--tabby-surface-alt);
     border: 1px solid var(--tabby-border);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-sm);
     line-height: var(--tabby-leading-code);
     color: var(--tabby-text);
@@ -1487,7 +1481,7 @@ html[data-theme="dark"] .tok-n { color: #fcd34d; }
     border: 1px solid var(--tabby-border);
     border-radius: 8px;
     background: var(--tabby-surface-alt);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-sm);
     line-height: var(--tabby-leading-code);
     overflow-x: auto;
@@ -1703,7 +1697,7 @@ html[data-theme="dark"] {
     border-radius: var(--tabby-radius-sm);
     background: var(--tabby-surface-alt);
     border: 1px solid var(--tabby-border);
-    font-family: var(--tabby-font-mono);
+    font-family: var(--font-family-monospace);
     font-size: var(--tabby-text-sm);
     color: var(--tabby-text);
     max-width: 100%;
@@ -1714,7 +1708,7 @@ html[data-theme="dark"] {
     border: none;
     background: transparent;
     padding: 0.1rem 0.25rem;
-    font-family: var(--tabby-font-sans);
+    font-family: inherit;
     font-size: var(--tabby-text-xs);
     font-weight: 600;
     color: var(--tabby-accent);

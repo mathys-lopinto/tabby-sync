@@ -4,6 +4,8 @@ from .portal import (
     portal_admin_configs,
     portal_admin_status,
     portal_admin_user_create,
+    portal_admin_user_delete,
+    portal_admin_user_edit,
     portal_admin_user_rotate_token,
     portal_admin_user_toggle_active,
     portal_admin_user_unlink_oidc,
@@ -42,6 +44,16 @@ urlpatterns = [
         "admin/users/<int:pk>/toggle-active/",
         portal_admin_user_toggle_active,
         name="portal_admin_user_toggle_active",
+    ),
+    path(
+        "admin/users/<int:pk>/edit/",
+        portal_admin_user_edit,
+        name="portal_admin_user_edit",
+    ),
+    path(
+        "admin/users/<int:pk>/delete/",
+        portal_admin_user_delete,
+        name="portal_admin_user_delete",
     ),
     path(
         "admin/users/<int:pk>/unlink-oidc/",

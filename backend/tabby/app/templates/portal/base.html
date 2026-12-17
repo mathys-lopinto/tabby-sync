@@ -30,8 +30,10 @@
                            href="{% url 'portal_admin_configs' %}">All Configs</a>
                         <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
                            href="{% url 'portal_admin_status' %}">Status</a>
-                        <a class="tabby-nav-tab tabby-nav-tab--ext"
-                           href="{% url 'admin:index' %}">Django Admin &#8599;</a>
+                        {% if show_django_admin %}
+                            <a class="tabby-nav-tab tabby-nav-tab--ext"
+                               href="{% url 'admin:index' %}">Django Admin &#8599;</a>
+                        {% endif %}
                     {% endif %}
                 </nav>
             {% endif %}
@@ -74,8 +76,10 @@
                        href="{% url 'portal_admin_configs' %}">All Configs</a>
                     <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
                        href="{% url 'portal_admin_status' %}">Server Status</a>
-                    <a class="tabby-nav-tab tabby-nav-tab--ext"
-                       href="{% url 'admin:index' %}">Django Admin &#8599;</a>
+                    {% if show_django_admin %}
+                        <a class="tabby-nav-tab tabby-nav-tab--ext"
+                           href="{% url 'admin:index' %}">Django Admin &#8599;</a>
+                    {% endif %}
                 {% endif %}
             </nav>
             <div class="tabby-mobile-footer">

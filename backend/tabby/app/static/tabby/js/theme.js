@@ -88,6 +88,46 @@
         dialog.showModal();
     }
 
+    function openEditUserDialog(trigger) {
+        var dialog = document.getElementById("edit-user-dialog");
+        if (!dialog || typeof dialog.showModal !== "function") return;
+        var form = dialog.querySelector("[data-edit-user-form]");
+        var title = dialog.querySelector("[data-edit-user-title]");
+        var emailInput = document.getElementById("edit-user-email");
+        var passwordInput = document.getElementById("edit-user-password");
+        var passwordConfirm = document.getElementById("edit-user-password-confirm");
+        var staffBox = document.getElementById("edit-user-staff");
+        var superBox = document.getElementById("edit-user-superuser");
+        var rolesWrap = dialog.querySelector("[data-edit-user-roles]");
+        var selfNote = dialog.querySelector("[data-edit-user-self-note]");
+
+        var username = trigger.getAttribute("data-edit-user-username") || "";
+        var isSelf = trigger.getAttribute("data-edit-user-self") === "1";
+
+        if (title) title.textContent = "Edit " + username;
+        if (form) form.setAttribute("action", trigger.getAttribute("data-edit-user-action") || "");
+        if (emailInput) emailInput.value = trigger.getAttribute("data-edit-user-email") || "";
+        if (passwordInput) passwordInput.value = "";
+        if (passwordConfirm) passwordConfirm.value = "";
+        if (staffBox) staffBox.checked = trigger.getAttribute("data-edit-user-staff") === "1";
+        if (superBox) superBox.checked = trigger.getAttribute("data-edit-user-superuser") === "1";
+        if (rolesWrap) {
+            if (isSelf) {
+                rolesWrap.setAttribute("hidden", "");
+            } else {
+                rolesWrap.removeAttribute("hidden");
+            }
+        }
+        if (selfNote) {
+            if (isSelf) {
+                selfNote.removeAttribute("hidden");
+            } else {
+                selfNote.setAttribute("hidden", "");
+            }
+        }
+        dialog.showModal();
+    }
+
     function closeAllMenus(except) {
         var menus = document.querySelectorAll("details.tabby-menu[open]");
         for (var i = 0; i < menus.length; i++) {
@@ -291,6 +331,13 @@
             if (confirmBtn) {
                 closeAllMenus(null);
                 openConfirmDialog(confirmBtn);
+                return;
+            }
+
+            var editUserBtn = event.target.closest("[data-edit-user-action]");
+            if (editUserBtn) {
+                closeAllMenus(null);
+                openEditUserDialog(editUserBtn);
                 return;
             }
 

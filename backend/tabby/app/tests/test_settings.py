@@ -216,9 +216,19 @@ def test_web_ui_enabled_setting(monkeypatch):
         DJANGO_SECRET_KEY="t",
         DATABASE_URL="sqlite:///:memory:",
         WEB_UI_ENABLED=None,
+        WEB_UI_SHOW_DJANGO_ADMIN=None,
         OIDC_ENABLED=None,
     )
     assert s_off.WEB_UI_ENABLED is False
+    assert s_off.WEB_UI_SHOW_DJANGO_ADMIN is False
+
+    s_admin_link = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="t",
+        DATABASE_URL="sqlite:///:memory:",
+        WEB_UI_SHOW_DJANGO_ADMIN="True",
+    )
+    assert s_admin_link.WEB_UI_SHOW_DJANGO_ADMIN is True
 
     s_on = reload_settings(
         monkeypatch,

@@ -1350,6 +1350,14 @@ body.login #container {
     font-weight: 500 !important;
 }
 
+.tabby-checkbox-label + .tabby-checkbox-label {
+    margin-top: 0.45rem;
+}
+
+.tabby-form-note {
+    margin-bottom: 1rem;
+}
+
 @media (max-width: 820px) {
     .tabby-portal-grid {
         grid-template-columns: 1fr;

@@ -257,7 +257,8 @@ If you run a custom reverse proxy instead of the bundled `caddy/Caddyfile`, forw
 | `OIDC_SUPERUSER_GROUPS` | *(empty)* | Comma-separated groups granted `is_superuser` (implies `is_staff`). When empty, `is_superuser` is left untouched. |
 | `OIDC_PROVIDER_LOGOUT` | `True` if `OIDC_END_SESSION_ENDPOINT` set, else `False` | Also redirect to the provider's `end_session_endpoint` (with `id_token_hint`) on logout. |
 | `OIDC_REDIRECT_ALLOWED_HOSTS` | *(current host only)* | Optional comma-separated extra hostnames allowed in post-login redirects. |
-| `WEB_UI_ENABLED` | `False` | Enable the unified server-rendered web portal at `/sync/` (redirects `/` → `/sync/`) with **My Sync**, YAML Config Inspector/rename/diff/download, and staff **Users**, **All Configs**, and **Server Status** views. |
+| `WEB_UI_ENABLED` | `False` | Enable the unified server-rendered web portal at `/sync/` (redirects `/` → `/sync/`) with **My Sync**, YAML Config Inspector/rename/diff/download, and staff **Users** (create, edit email/password/role, delete), **All Configs**, and **Server Status** views. |
+| `WEB_UI_SHOW_DJANGO_ADMIN` | `False` | Show a Django Admin link in the portal header and on user rows. `/admin/` stays available to staff either way. |
 | `TABBY_DEFAULT_PALETTE` | `tabby` | Default UI color palette (`tabby`, `swiss`, or `nord`). Users can switch palettes and Light/Dark/Auto mode from the header. |
 
 ### Account linking & self-service token page
@@ -277,7 +278,7 @@ The `config_sync_token` is a bearer secret. Anyone holding it can read and overw
 
 The default deployment forces all traffic through Caddy with TLS. The backend container has no published ports and is not directly reachable from outside the Docker network. Secure cookie flags are enabled by default.
 
-The Django admin is the only supported way to provision users through a browser. Sync-only users should never be granted `is_staff` or `is_superuser`.
+When `WEB_UI_ENABLED` is off, the Django admin is the browser UI for provisioning users. With the portal enabled, staff manage accounts at `/sync/admin/users/` (email, local password, staff role, and delete). Only a superuser can change another superuser, and nobody can remove their own staff role or delete their own account. Set `WEB_UI_SHOW_DJANGO_ADMIN=True` to keep a link to `/admin/` in the portal. Sync-only users should not be granted `is_staff` or `is_superuser`.
 
 ## Automation
 

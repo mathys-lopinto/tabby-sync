@@ -27,7 +27,7 @@
     <div class="tabby-card-head">
         <div>
             <h1>Users</h1>
-            <p class="tabby-subtitle">Provision sync accounts, inspect OIDC links, and rotate tokens</p>
+            <p class="tabby-subtitle">Provision sync accounts, edit access, and rotate tokens</p>
         </div>
         <button type="button" class="tabby-btn tabby-btn--primary" data-dialog-open="create-user-dialog">
             + New sync user
@@ -121,44 +121,71 @@
                                 {% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}Never{% endif %}
                             </td>
                             <td class="tabby-menu-cell">
+                                {% if not u.is_superuser or is_superuser or show_django_admin %}
                                 <details class="tabby-menu">
                                     <summary class="tabby-icon-btn tabby-icon-btn--bordered"
                                              aria-label="Actions for {{ u.username }}"
                                              title="Actions">&#8943;</summary>
                                     <div class="tabby-menu-pop">
-                                        <button type="button"
-                                                class="tabby-menu-item"
-                                                data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"
-                                                data-confirm-title="Rotate token for {{ u.username }}?"
-                                                data-confirm-message="This invalidates {{ u.username }}'s existing sync token immediately and shows the new token once."
-                                                data-confirm-submit="Rotate token">
-                                            Rotate sync token
-                                        </button>
-                                        {% if u.oidc_sub %}
+                                        {% if not u.is_superuser or is_superuser %}
                                             <button type="button"
                                                     class="tabby-menu-item"
-                                                    data-confirm-action="{% url 'portal_admin_user_unlink_oidc' u.pk %}"
-                                                    data-confirm-title="Unlink OIDC for {{ u.username }}?"
-                                                    data-confirm-message="Clears the stored OIDC issuer and subject so the account can be re-matched on next SSO login."
-                                                    data-confirm-submit="Unlink OIDC">
-                                                Unlink OIDC identity
+                                                    data-edit-user-action="{% url 'portal_admin_user_edit' u.pk %}"
+                                                    data-edit-user-username="{{ u.username }}"
+                                                    data-edit-user-email="{{ u.email }}"
+                                                    data-edit-user-staff="{% if u.is_staff %}1{% else %}0{% endif %}"
+                                                    data-edit-user-superuser="{% if u.is_superuser %}1{% else %}0{% endif %}"
+                                                    data-edit-user-self="{% if u.pk == user_obj.pk %}1{% else %}0{% endif %}">
+                                                Edit user
                                             </button>
-                                        {% endif %}
-                                        {% if u.pk != user_obj.pk %}
-                                            <form method="post" action="{% url 'portal_admin_user_toggle_active' u.pk %}">
-                                                {% csrf_token %}
-                                                <button type="submit" class="tabby-menu-item">
-                                                    {% if u.is_active %}Disable account{% else %}Enable account{% endif %}
+                                            <button type="button"
+                                                    class="tabby-menu-item"
+                                                    data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"
+                                                    data-confirm-title="Rotate token for {{ u.username }}?"
+                                                    data-confirm-message="This invalidates {{ u.username }}'s existing sync token immediately and shows the new token once."
+                                                    data-confirm-submit="Rotate token">
+                                                Rotate sync token
+                                            </button>
+                                            {% if u.oidc_sub %}
+                                                <button type="button"
+                                                        class="tabby-menu-item"
+                                                        data-confirm-action="{% url 'portal_admin_user_unlink_oidc' u.pk %}"
+                                                        data-confirm-title="Unlink OIDC for {{ u.username }}?"
+                                                        data-confirm-message="Clears the stored OIDC issuer and subject so the account can be re-matched on next SSO login."
+                                                        data-confirm-submit="Unlink OIDC">
+                                                    Unlink OIDC identity
                                                 </button>
-                                            </form>
+                                            {% endif %}
+                                            {% if u.pk != user_obj.pk %}
+                                                <form method="post" action="{% url 'portal_admin_user_toggle_active' u.pk %}">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="tabby-menu-item">
+                                                        {% if u.is_active %}Disable account{% else %}Enable account{% endif %}
+                                                    </button>
+                                                </form>
+                                                <div class="tabby-menu-sep"></div>
+                                                <button type="button"
+                                                        class="tabby-menu-item tabby-menu-item--danger"
+                                                        data-confirm-action="{% url 'portal_admin_user_delete' u.pk %}"
+                                                        data-confirm-title="Delete user &quot;{{ u.username }}&quot;?"
+                                                        data-confirm-message="This permanently deletes {{ u.username }} and all {{ u.config_count }} stored config{{ u.config_count|pluralize }} belonging to this account."
+                                                        data-confirm-submit="Delete user">
+                                                    Delete user
+                                                </button>
+                                            {% endif %}
                                         {% endif %}
-                                        <div class="tabby-menu-sep"></div>
-                                        <a class="tabby-menu-item"
-                                           href="{% url 'admin:app_user_change' u.pk %}">
-                                            Open in Django Admin &#8599;
-                                        </a>
+                                        {% if show_django_admin %}
+                                            {% if not u.is_superuser or is_superuser %}
+                                                <div class="tabby-menu-sep"></div>
+                                            {% endif %}
+                                            <a class="tabby-menu-item"
+                                               href="{% url 'admin:app_user_change' u.pk %}">
+                                                Open in Django Admin &#8599;
+                                            </a>
+                                        {% endif %}
                                     </div>
                                 </details>
+                                {% endif %}
                             </td>
                         </tr>
                     {% endfor %}
@@ -198,6 +225,48 @@
         <div class="tabby-dialog-actions">
             <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
             <button type="submit" class="tabby-btn tabby-btn--primary">Create user</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="edit-user-dialog" class="tabby-dialog">
+    <h2 data-edit-user-title>Edit user</h2>
+    <p>Update email, set a local password, or change this account's portal role.</p>
+    <form method="post" action="" data-edit-user-form>
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="edit-user-email">Email</label>
+            <input id="edit-user-email" type="email" name="email" autocomplete="off"
+                   placeholder="user@example.com">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-password">New password</label>
+            <input id="edit-user-password" type="password" name="password" autocomplete="new-password"
+                   placeholder="Leave blank to keep the current password">
+        </div>
+        <div class="tabby-form-group">
+            <label for="edit-user-password-confirm">Confirm password</label>
+            <input id="edit-user-password-confirm" type="password" name="password_confirm"
+                   autocomplete="new-password">
+        </div>
+        <div class="tabby-form-group" data-edit-user-roles>
+            <label class="tabby-checkbox-label">
+                <input id="edit-user-staff" type="checkbox" name="is_staff" value="1">
+                Staff access (manage users, configs, and server status)
+            </label>
+            {% if is_superuser %}
+                <label class="tabby-checkbox-label">
+                    <input id="edit-user-superuser" type="checkbox" name="is_superuser" value="1">
+                    Superuser access (full administrative privileges)
+                </label>
+            {% endif %}
+        </div>
+        <p class="tabby-hint tabby-form-note" data-edit-user-self-note hidden>
+            Role flags cannot be changed on your own account to prevent lockout.
+        </p>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Save changes</button>
         </div>
     </form>
 </dialog>

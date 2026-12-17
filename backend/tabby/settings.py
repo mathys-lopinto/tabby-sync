@@ -145,6 +145,7 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "public"
 TABBY_DEFAULT_PALETTE = _env_str("TABBY_DEFAULT_PALETTE", "tabby")
 WEB_UI_ENABLED = _env_bool("WEB_UI_ENABLED", False)
+WEB_UI_SHOW_DJANGO_ADMIN = _env_bool("WEB_UI_SHOW_DJANGO_ADMIN", False)
 
 # ---- OpenID Connect (opt-in; completely inactive when OIDC_ENABLED is False) ----
 OIDC_ENABLED = _env_bool("OIDC_ENABLED", False)

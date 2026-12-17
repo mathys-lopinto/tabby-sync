@@ -408,6 +408,8 @@ class TestPortalStaffViews:
         assert client.get("/sync/admin/users/").status_code == 403
         assert client.get("/sync/admin/configs/").status_code == 403
         assert client.post("/sync/admin/users/create/", data={"username": "x"}).status_code == 403
+        assert client.post("/sync/admin/users/1/edit/", data={"email": "a@b.co"}).status_code == 403
+        assert client.post("/sync/admin/users/1/delete/").status_code == 403
 
     def test_staff_users_list_search_and_filters(self, client, user, other_user, portal_enabled):
         staff = self._staff()
@@ -563,3 +565,164 @@ class TestPortalStaffViews:
         r_direct = client.get(f"/sync/configs/diff/?left={c1.pk}&right={c2.pk}")
         assert r_direct.status_code == 200
         assert b"+x: 2" in r_direct.content
+
+    def test_staff_edit_delete_and_optional_django_admin_link(self, client, user, portal_enabled):
+        boss = self._staff()
+        ops = User.objects.create_user(username="ops", password="ops-password-1", is_staff=True)
+        synced = Config.objects.create(user=user, name="alice-box", content="k: v\n")
+        client.force_login(ops)
+
+        page = client.get("/sync/admin/users/").content.decode()
+        assert "edit-user-dialog" in page
+        assert 'name="password"' in page
+        assert "Django Admin" not in page
+        assert f"/sync/admin/users/{user.pk}/edit/" in page
+        assert f"/sync/admin/users/{boss.pk}/delete/" not in page
+        assert f'aria-label="Actions for {boss.username}"' not in page
+
+        # A staff user cannot edit, rotate, unlink, disable, or delete a superuser.
+        blocked = client.post(
+            f"/sync/admin/users/{boss.pk}/edit/",
+            data={"email": "hacked@example.com", "is_staff": "1"},
+            follow=True,
+        )
+        assert b"Only a superuser can manage a superuser account." in blocked.content
+        boss.refresh_from_db()
+        assert boss.email == "a@example.com"
+        token_hash = boss.config_sync_token_hash
+        rotated = client.post(f"/sync/admin/users/{boss.pk}/rotate-token/", follow=True)
+        assert b"Only a superuser can manage a superuser account." in rotated.content
+        boss.refresh_from_db()
+        assert boss.config_sync_token_hash == token_hash
+        assert (
+            b"Only a superuser can manage a superuser account."
+            in client.post(f"/sync/admin/users/{boss.pk}/toggle-active/", follow=True).content
+        )
+        boss.oidc_issuer = "https://idp.example/"
+        boss.oidc_sub = "boss-sub"
+        boss.save()
+        assert (
+            b"Only a superuser can manage a superuser account."
+            in client.post(f"/sync/admin/users/{boss.pk}/unlink-oidc/", follow=True).content
+        )
+        boss.refresh_from_db()
+        assert boss.oidc_sub == "boss-sub"
+        assert boss.is_active is True
+        assert (
+            b"Only a superuser can manage a superuser account."
+            in client.post(f"/sync/admin/users/{boss.pk}/delete/", follow=True).content
+        )
+        assert User.objects.filter(pk=boss.pk).exists()
+
+        # Invalid email and a mismatched or weak password do not save anything.
+        original_email = user.email
+        bad_email = client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={"email": "not-an-email", "is_staff": "1"},
+            follow=True,
+        )
+        assert b"Enter a valid email address." in bad_email.content
+        mismatch = client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={
+                "email": "alice@example.com",
+                "password": "correct-horse-battery",
+                "password_confirm": "different-horse-battery",
+                "is_staff": "1",
+            },
+            follow=True,
+        )
+        assert b"Passwords do not match." in mismatch.content
+        weak = client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={
+                "email": "alice@example.com",
+                "password": "short",
+                "password_confirm": "short",
+                "is_superuser": "1",
+            },
+            follow=True,
+        )
+        assert b"at least 8 characters" in weak.content
+        user.refresh_from_db()
+        assert user.email == original_email
+        assert user.is_staff is False
+        assert user.is_superuser is False
+        assert user.password == ""
+        assert not user.check_password("short")
+        assert not user.check_password("correct-horse-battery")
+
+        # Staff can edit email and staff role, but a forged superuser flag is ignored.
+        edited = client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={"email": "alice@example.com", "is_staff": "1", "is_superuser": "1"},
+            follow=True,
+        )
+        assert b"Updated user" in edited.content
+        user.refresh_from_db()
+        assert user.email == "alice@example.com"
+        assert user.is_staff is True
+        assert user.is_superuser is False
+
+        # Clearing the email and leaving the password blank keeps the password unchanged.
+        client.post(f"/sync/admin/users/{user.pk}/edit/", data={"email": "", "is_staff": "1"})
+        user.refresh_from_db()
+        assert user.email == ""
+        assert user.password == ""
+
+        # Own role flags are ignored, but a local password can be set.
+        self_edit = client.post(
+            f"/sync/admin/users/{ops.pk}/edit/",
+            data={
+                "email": "ops@example.com",
+                "password": "local-portal-pass-9",
+                "password_confirm": "local-portal-pass-9",
+                "is_staff": "",
+                "is_superuser": "1",
+            },
+            follow=True,
+        )
+        assert b"Updated user" in self_edit.content
+        ops.refresh_from_db()
+        assert ops.email == "ops@example.com"
+        assert ops.is_staff is True
+        assert ops.is_superuser is False
+        assert ops.check_password("local-portal-pass-9")
+
+        # A superuser can grant superuser (which implies staff) and delete the account.
+        client.force_login(boss)
+        promoted = client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={"email": "alice@example.com", "is_superuser": "1"},
+            follow=True,
+        )
+        assert b"Updated user" in promoted.content
+        user.refresh_from_db()
+        assert user.is_superuser is True
+        assert user.is_staff is True
+
+        client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={"email": "alice@example.com", "is_staff": "1"},
+        )
+        user.refresh_from_db()
+        assert user.is_superuser is False
+        assert user.is_staff is True
+
+        assert (
+            b"cannot delete your own account"
+            in client.post(f"/sync/admin/users/{boss.pk}/delete/", follow=True).content
+        )
+        assert User.objects.filter(pk=boss.pk).exists()
+
+        removed = client.post(f"/sync/admin/users/{user.pk}/delete/", follow=True)
+        assert b"Deleted user" in removed.content
+        assert not User.objects.filter(pk=user.pk).exists()
+        assert not Config.objects.filter(pk=synced.pk).exists()
+
+        portal_enabled.WEB_UI_SHOW_DJANGO_ADMIN = True
+        client.force_login(boss)
+        listed = client.get("/sync/admin/users/").content.decode()
+        home = client.get("/sync/").content.decode()
+        assert "Open in Django Admin" in listed
+        assert "Django Admin" in home

@@ -9,8 +9,10 @@ import django
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import REDIRECT_FIELD_NAME
+from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import connection
 from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -26,6 +28,7 @@ from .models import Config, User
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _USERNAME_VALIDATOR = UnicodeUsernameValidator()
+_SUPERUSER_MANAGE_MSG = "Only a superuser can manage a superuser account."
 _YAML_KV_RE = re.compile(r"^(\s*(?:-\s+)?)([A-Za-z0-9_.-]+)(\s*:\s*)(.*)$")
 _YAML_SCALAR_NUM_BOOL_RE = re.compile(
     r"^(?:true|false|null|~|-?\d+(?:\.\d+)?)$",
@@ -187,6 +190,8 @@ def _portal_context(request, *, active_tab: str, title: str, **extra) -> dict:
         "active_tab": active_tab,
         "user_obj": request.user,
         "is_staff": request.user.is_authenticated and request.user.is_staff,
+        "is_superuser": request.user.is_authenticated and request.user.is_superuser,
+        "show_django_admin": bool(getattr(settings, "WEB_UI_SHOW_DJANGO_ADMIN", False)),
         "oidc_enabled": getattr(settings, "OIDC_ENABLED", False),
         "oidc_provider_name": getattr(settings, "OIDC_PROVIDER_NAME", "SSO"),
         "logout_url": _logout_action_url(),
@@ -615,10 +620,25 @@ def portal_admin_user_create(request):
     return HttpResponseRedirect(reverse("portal_admin_users"))
 
 
+def _deny_superuser_target(request, target):
+    """Staff may not change a superuser. Returns a redirect when blocked."""
+    if target.is_superuser and not request.user.is_superuser:
+        messages.error(request, _SUPERUSER_MANAGE_MSG)
+        return HttpResponseRedirect(reverse("portal_admin_users"))
+    return None
+
+
+def _checked(request, name: str) -> bool:
+    return request.POST.get(name) in ("1", "true", "on")
+
+
 @require_POST
 @portal_staff_required
 def portal_admin_user_rotate_token(request, pk: int):
     target = get_object_or_404(User, pk=pk)
+    denied = _deny_superuser_target(request, target)
+    if denied:
+        return denied
     token = target.set_new_token()
     target.save()
     request.session["portal_admin_token_info"] = {
@@ -636,6 +656,9 @@ def portal_admin_user_toggle_active(request, pk: int):
     if target.pk == request.user.pk:
         messages.error(request, "You cannot disable your own account.")
         return HttpResponseRedirect(reverse("portal_admin_users"))
+    denied = _deny_superuser_target(request, target)
+    if denied:
+        return denied
 
     target.is_active = not target.is_active
     target.save()
@@ -648,6 +671,9 @@ def portal_admin_user_toggle_active(request, pk: int):
 @portal_staff_required
 def portal_admin_user_unlink_oidc(request, pk: int):
     target = get_object_or_404(User, pk=pk)
+    denied = _deny_superuser_target(request, target)
+    if denied:
+        return denied
     if target.oidc_sub:
         target.oidc_issuer = None
         target.oidc_sub = None
@@ -655,6 +681,72 @@ def portal_admin_user_unlink_oidc(request, pk: int):
         messages.success(request, f'Cleared OIDC link for "{target.username}".')
     else:
         raise Http404("User has no OIDC link.")
+    return HttpResponseRedirect(reverse("portal_admin_users"))
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_user_edit(request, pk: int):
+    target = get_object_or_404(User, pk=pk)
+    denied = _deny_superuser_target(request, target)
+    if denied:
+        return denied
+
+    email = request.POST.get("email", "").strip()
+    if email:
+        try:
+            validate_email(email)
+        except ValidationError:
+            messages.error(request, "Enter a valid email address.")
+            return HttpResponseRedirect(reverse("portal_admin_users"))
+
+    password = request.POST.get("password", "")
+    password_confirm = request.POST.get("password_confirm", "")
+    new_password = None
+    if password or password_confirm:
+        if password != password_confirm:
+            messages.error(request, "Passwords do not match.")
+            return HttpResponseRedirect(reverse("portal_admin_users"))
+        target.email = email
+        try:
+            validate_password(password, user=target)
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+            return HttpResponseRedirect(reverse("portal_admin_users"))
+        new_password = password
+
+    is_self = target.pk == request.user.pk
+    target.email = email
+    if not is_self:
+        new_staff = _checked(request, "is_staff")
+        if request.user.is_superuser:
+            new_super = _checked(request, "is_superuser")
+            target.is_superuser = new_super
+            target.is_staff = new_staff or new_super
+        else:
+            target.is_staff = new_staff
+    if new_password is not None:
+        target.set_password(new_password)
+
+    target.save()
+    messages.success(request, f'Updated user "{target.username}".')
+    return HttpResponseRedirect(reverse("portal_admin_users"))
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_user_delete(request, pk: int):
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, "You cannot delete your own account.")
+        return HttpResponseRedirect(reverse("portal_admin_users"))
+    denied = _deny_superuser_target(request, target)
+    if denied:
+        return denied
+
+    username = target.username
+    target.delete()
+    messages.success(request, f'Deleted user "{username}".')
     return HttpResponseRedirect(reverse("portal_admin_users"))
 
 

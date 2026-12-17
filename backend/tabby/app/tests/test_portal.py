@@ -679,7 +679,7 @@ class TestPortalStaffViews:
 
         page = client.get("/sync/admin/users/").content.decode()
         assert "Alice Example" in page
-        assert "No local password" in page
+        assert "Local Unset" in page
         assert "Joined:" in page
         assert "Access roles" in page
         assert 'id="edit-user-active"' in page

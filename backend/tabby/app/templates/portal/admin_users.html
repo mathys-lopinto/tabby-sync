@@ -112,21 +112,12 @@
                             </td>
                             <td>
                                 {% if u.oidc_sub %}
-                                    <span class="tabby-badge tabby-badge--ok">&bull; OIDC</span>
-                                    {% if u.oidc_issuer %}
-                                        <div class="tabby-hint tabby-truncate" title="{{ u.oidc_issuer }}">
-                                            {{ u.oidc_issuer }}
-                                        </div>
-                                    {% endif %}
-                                    <div class="tabby-hint" title="{{ u.oidc_sub }}">
-                                        sub <code>{{ u.oidc_sub|truncatechars:18 }}</code>
-                                    </div>
+                                    <span class="tabby-badge tabby-badge--ok">OIDC</span>
+                                {% elif u.password and u.has_usable_password %}
+                                    <span class="tabby-badge tabby-badge--muted">Local Password</span>
                                 {% else %}
-                                    <span class="tabby-badge tabby-badge--muted">Local</span>
+                                    <span class="tabby-badge tabby-badge--muted">Local Unset</span>
                                 {% endif %}
-                                <div class="tabby-hint">
-                                    {% if u.password and u.has_usable_password %}Password set{% else %}No local password{% endif %}
-                                </div>
                             </td>
                             <td>
                                 <a href="{% url 'portal_admin_configs' %}?user={{ u.pk }}">{{ u.config_count }} config{{ u.config_count|pluralize }}</a>

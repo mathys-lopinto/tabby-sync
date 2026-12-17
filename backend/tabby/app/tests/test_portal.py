@@ -182,7 +182,50 @@ class TestMySyncHomeAndConfigs:
         assert 'id="config-yaml"' not in html
         assert "secret-other" not in html
         assert "/sync/admin/users/" not in html
+        assert "/sync/profile/" in html
+        assert "Your Profile" in html
         assert 'data-tabby-palette="tabby"' in html
+
+    def test_profile_allows_regular_user_to_update_name_email_and_password(
+        self, client, user, portal_enabled
+    ):
+        client.force_login(user)
+        page = client.get("/sync/profile/")
+        assert page.status_code == 200
+        html = page.content.decode()
+        assert "Profile" in html
+        assert 'name="first_name"' in html
+        assert 'name="password"' in html
+        assert "/sync/admin/users/" not in html
+
+        bad = client.post(
+            "/sync/profile/",
+            data={
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "not-an-email",
+            },
+            follow=True,
+        )
+        assert b"Enter a valid email address." in bad.content
+
+        ok = client.post(
+            "/sync/profile/",
+            data={
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@example.com",
+                "password": "local-portal-pass-9",
+                "password_confirm": "local-portal-pass-9",
+            },
+            follow=True,
+        )
+        assert b"Profile updated." in ok.content
+        user.refresh_from_db()
+        assert user.first_name == "Ada"
+        assert user.last_name == "Lovelace"
+        assert user.email == "ada@example.com"
+        assert user.check_password("local-portal-pass-9")
 
     def test_regenerate_token_shows_once_and_updates_bearer_auth(
         self, client, api_client, user, portal_enabled
@@ -515,7 +558,7 @@ class TestPortalStaffViews:
         # Staff can inspect (YAML-tinted) and delete another user's config.
         r_view = client.get(f"/sync/configs/{other_cfg.pk}/?from=admin")
         assert r_view.status_code == 200
-        assert b"All Configs" in r_view.content
+        assert b"Configs" in r_view.content
         assert b'<span class="tok-k">k</span>' in r_view.content
         assert b'<span class="tok-s">v</span>' in r_view.content
 
@@ -560,7 +603,7 @@ class TestPortalStaffViews:
 
         r = client.get(f"/sync/configs/diff/?from=admin&left={c1.pk}&right={c2.pk}&origin={c1.pk}")
         assert r.status_code == 200
-        assert b"All Configs" in r.content
+        assert b"Configs" in r.content
         assert b"Back to a-box" in r.content
         assert b"+x: 2" in r.content
 
@@ -576,12 +619,21 @@ class TestPortalStaffViews:
         client.force_login(ops)
 
         page = client.get("/sync/admin/users/").content.decode()
-        assert "edit-user-dialog" in page
+        assert "create-user-dialog" in page
         assert 'name="password"' in page
         assert "Django Admin" not in page
-        assert f"/sync/admin/users/{user.pk}/edit/" in page
+        assert f"/sync/admin/users/{user.pk}/" in page
         assert f"/sync/admin/users/{boss.pk}/delete/" not in page
         assert f'aria-label="Actions for {boss.username}"' not in page
+
+        detail = client.get(f"/sync/admin/users/{user.pk}/")
+        assert detail.status_code == 200
+        detail_html = detail.content.decode()
+        assert "Access roles" in detail_html
+        assert "Groups" in detail_html
+        assert "OIDC identity" in detail_html
+        assert "Tabby sync" in detail_html
+        assert 'name="active_config"' in detail_html
 
         # A staff user cannot edit, rotate, unlink, disable, or delete a superuser.
         blocked = client.post(
@@ -681,10 +733,13 @@ class TestPortalStaffViews:
         assert "Alice Example" in page
         assert "Local Unset" in page
         assert "Joined:" in page
-        assert "Access roles" in page
-        assert 'id="edit-user-active"' in page
-        assert 'id="edit-user-staff"' in page
-        assert 'id="edit-user-superuser"' not in page  # ops is staff, not superuser
+
+        detail_after = client.get(f"/sync/admin/users/{user.pk}/").content.decode()
+        assert "Access roles" in detail_after
+        assert 'name="is_active"' in detail_after
+        assert 'name="is_staff"' in detail_after
+        assert 'name="is_superuser"' not in detail_after  # ops is staff, not superuser
+        assert f'value="{synced.pk}"' in detail_after
 
         # Clearing the email and leaving the password blank keeps the password unchanged.
         client.post(
@@ -773,3 +828,59 @@ class TestPortalStaffViews:
         home = client.get("/sync/").content.decode()
         assert "Open in Django Admin" in listed
         assert "Django Admin" in home
+
+    def test_staff_groups_and_config_create(self, client, user, portal_enabled):
+        from django.contrib.auth.models import Group, Permission
+
+        staff = User.objects.create_user(username="ops2", password="ops-password-1", is_staff=True)
+        client.force_login(staff)
+
+        assert "/sync/admin/groups/" in client.get("/sync/").content.decode()
+        groups_page = client.get("/sync/admin/groups/")
+        assert groups_page.status_code == 200
+        assert b"No groups yet" in groups_page.content or b"Groups" in groups_page.content
+
+        created = client.post(
+            "/sync/admin/groups/create/",
+            data={"name": "editors"},
+            follow=True,
+        )
+        assert b"Created group" in created.content
+        group = Group.objects.get(name="editors")
+        assert b"editors" in client.get(f"/sync/admin/groups/{group.pk}/").content
+
+        perm = Permission.objects.first()
+        assert perm is not None
+        client.post(
+            f"/sync/admin/groups/{group.pk}/edit/",
+            data={"name": "editors", "permissions": [str(perm.pk)]},
+        )
+        group.refresh_from_db()
+        assert list(group.permissions.all()) == [perm]
+
+        client.post(
+            f"/sync/admin/users/{user.pk}/edit/",
+            data={
+                "username": user.username,
+                "first_name": "A",
+                "last_name": "B",
+                "email": "a@example.com",
+                "is_active": "1",
+                "groups": ["", str(group.pk)],
+            },
+        )
+        user.refresh_from_db()
+        assert group in user.groups.all()
+
+        cfg_create = client.post(
+            "/sync/admin/configs/create/",
+            data={
+                "user": str(user.pk),
+                "name": "staff-made",
+                "content": "theme: dark\n",
+            },
+            follow=True,
+        )
+        assert cfg_create.status_code == 200
+        assert Config.objects.filter(user=user, name="staff-made").exists()
+        assert b"theme" in cfg_create.content

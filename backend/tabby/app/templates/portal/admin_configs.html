@@ -4,7 +4,7 @@
 <section class="tabby-portal-card">
     <div class="tabby-card-head">
         <div>
-            <h1>All Synced Configs</h1>
+            <h1>Configs</h1>
             <p class="tabby-subtitle">Inspect, download, or clean up Tabby configs across all users</p>
         </div>
         <div class="tabby-actions">
@@ -12,6 +12,10 @@
             {% if can_compare %}
                 <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_config_diff' %}?from=admin">Compare configs</a>
             {% endif %}
+            <button type="button" class="tabby-btn tabby-btn--primary tabby-btn--sm"
+                    data-dialog-open="create-config-dialog">
+                + New config
+            </button>
         </div>
     </div>
 
@@ -99,4 +103,39 @@
         <div class="tabby-empty">No synced configs found.</div>
     {% endif %}
 </section>
+{% endblock %}
+
+{% block extra_dialogs %}
+<dialog id="create-config-dialog" class="tabby-dialog">
+    <h2>New config</h2>
+    <p>Create a stored Tabby config for any user (same as Django Admin add).</p>
+    <form method="post" action="{% url 'portal_admin_config_create' %}">
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="new-config-owner">Owner</label>
+            <select id="new-config-owner" name="user" required>
+                <option value="">Select user…</option>
+                {% for owner in owners %}
+                    <option value="{{ owner.pk }}"{% if selected_owner == owner.pk %} selected{% endif %}>
+                        {{ owner.username }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-config-name">Name (optional)</label>
+            <input id="new-config-name" type="text" name="name" maxlength="255"
+                   placeholder="Leaves blank to auto-name">
+        </div>
+        <div class="tabby-form-group">
+            <label for="new-config-content">YAML content</label>
+            <textarea id="new-config-content" name="content" rows="10" required
+                      class="tabby-code-editor" placeholder="theme: dark&#10;"></textarea>
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Create config</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}

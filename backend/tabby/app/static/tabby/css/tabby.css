@@ -1415,6 +1415,58 @@ body.login #container {
     color: var(--tabby-text);
 }
 
+.tabby-profile-form {
+    max-width: 28rem;
+}
+
+.tabby-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0 1rem;
+}
+
+.tabby-user-detail-form select[multiple],
+.tabby-portal-card select[multiple] {
+    width: 100%;
+    min-height: 8rem;
+    border: 1px solid var(--tabby-border);
+    border-radius: 0.35rem;
+    background: var(--tabby-surface);
+    color: var(--tabby-text);
+    padding: 0.35rem;
+    font: inherit;
+}
+
+.tabby-form-group select:not([multiple]) {
+    width: 100%;
+    border: 1px solid var(--tabby-border);
+    border-radius: 0.35rem;
+    background: var(--tabby-surface);
+    color: var(--tabby-text);
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+}
+
+.tabby-disclosure {
+    margin: 0.75rem 0 1rem;
+}
+
+.tabby-disclosure summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.8125rem;
+}
+
+a.tabby-user-chip {
+    text-decoration: none;
+    color: inherit;
+}
+
+a.tabby-user-chip:hover,
+a.tabby-user-chip:focus {
+    color: var(--tabby-accent);
+}
+
 .tabby-checkbox-label:has(input:disabled) {
     cursor: not-allowed;
     opacity: 0.72;

@@ -330,6 +330,23 @@
 
             <div class="tabby-ov-subcard">
                 <div class="tabby-ov-subcard-head">
+                    <h2>Your Profile</h2>
+                    <a class="tabby-ov-kpi-link" href="{% url 'portal_profile' %}">Edit name or password &rarr;</a>
+                </div>
+                <p class="tabby-hint" style="margin: 0;">
+                    {% if user_obj.first_name or user_obj.last_name %}
+                        {{ user_obj.first_name }} {{ user_obj.last_name }}
+                        {% if user_obj.email %}&middot; {{ user_obj.email }}{% endif %}
+                    {% elif user_obj.email %}
+                        {{ user_obj.email }}
+                    {% else %}
+                        Add your name, email, or a local password anytime.
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="tabby-ov-subcard">
+                <div class="tabby-ov-subcard-head">
                     <h2>Connection &amp; Token</h2>
                     <span class="tabby-hint">Tokens are stored as SHA-256 hashes</span>
                 </div>

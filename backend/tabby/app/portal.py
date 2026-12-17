@@ -10,6 +10,7 @@ import django
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import REDIRECT_FIELD_NAME
+from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
@@ -23,7 +24,7 @@ from django.utils.html import escape
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import Config, User
 
@@ -374,7 +375,7 @@ def portal_config_detail(request, pk: int):
     is_active = cfg.user.active_config_id == cfg.pk
     from_admin = (request.GET.get("from") == "admin" or not is_owner) and request.user.is_staff
     back_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
-    back_label = "All Configs" if from_admin else "My Sync"
+    back_label = "Configs" if from_admin else "My Sync"
     active_tab = "admin_configs" if from_admin else "my_sync"
     edit_mode = request.GET.get("mode") == "edit"
     line_count = len(cfg.content.splitlines()) if cfg.content else 0
@@ -512,7 +513,7 @@ def portal_config_diff(request):
         diff_rows, added, removed = build_config_diff(left_cfg, right_cfg)
 
     section_url = reverse("portal_admin_configs") if from_admin else reverse("portal_home")
-    section_label = "All Configs" if from_admin else "My Sync"
+    section_label = "Configs" if from_admin else "My Sync"
     origin_url = None
     if origin_cfg:
         origin_url = reverse("portal_config_detail", args=[origin_cfg.pk])
@@ -647,12 +648,59 @@ def _deny_superuser_target(request, target):
     return None
 
 
+def _can_manage_user(request, target: User) -> bool:
+    return request.user.is_superuser or not target.is_superuser
+
+
+def _parse_id_set(raw_values) -> set[int]:
+    ids: set[int] = set()
+    for value in raw_values or []:
+        try:
+            ids.add(int(value))
+        except TypeError, ValueError:
+            continue
+    return ids
+
+
+def _user_detail_redirect(pk: int) -> HttpResponseRedirect:
+    return HttpResponseRedirect(reverse("portal_admin_user_detail", args=[pk]))
+
+
 def _checked(request, name: str) -> bool:
     return request.POST.get(name) in ("1", "true", "on")
 
 
 def _clipped_name(raw: str) -> str:
     return (raw or "").strip()[:_NAME_MAX_LENGTH]
+
+
+def _apply_profile_fields(request, target: User) -> str | None:
+    """Update names/email/password from POST. Returns an error message or None."""
+    email = request.POST.get("email", "").strip()
+    if email:
+        try:
+            validate_email(email)
+        except ValidationError:
+            return "Enter a valid email address."
+
+    password = request.POST.get("password", "")
+    password_confirm = request.POST.get("password_confirm", "")
+    new_password = None
+    if password or password_confirm:
+        if password != password_confirm:
+            return "Passwords do not match."
+        try:
+            validate_password(password, user=target)
+        except ValidationError as exc:
+            return " ".join(exc.messages)
+        new_password = password
+
+    target.email = email
+    target.first_name = _clipped_name(request.POST.get("first_name", ""))
+    target.last_name = _clipped_name(request.POST.get("last_name", ""))
+    if new_password is not None:
+        target.set_password(new_password)
+    return None
 
 
 def _app_version() -> str:
@@ -727,6 +775,37 @@ def portal_admin_user_unlink_oidc(request, pk: int):
     return HttpResponseRedirect(reverse("portal_admin_users"))
 
 
+@portal_staff_required
+@require_GET
+def portal_admin_user_detail(request, pk: int):
+    target = get_object_or_404(
+        User.objects.select_related("active_config").prefetch_related("groups", "user_permissions"),
+        pk=pk,
+    )
+    can_manage = _can_manage_user(request, target)
+    is_self = target.pk == request.user.pk
+    user_configs = list(target.configs.order_by("name"))
+    context = _portal_context(
+        request,
+        active_tab="admin_users",
+        title=f"User · {target.username}",
+        target=target,
+        can_manage=can_manage,
+        is_self=is_self,
+        user_configs=user_configs,
+        all_groups=list(Group.objects.order_by("name")),
+        all_permissions=list(
+            Permission.objects.select_related("content_type").order_by(
+                "content_type__app_label", "codename"
+            )
+        ),
+        selected_group_ids={g.pk for g in target.groups.all()},
+        selected_permission_ids={p.pk for p in target.user_permissions.all()},
+        has_local_password=bool(target.password and target.has_usable_password()),
+    )
+    return render(request, "portal/admin_user_detail.html", context)
+
+
 @require_POST
 @portal_staff_required
 def portal_admin_user_edit(request, pk: int):
@@ -735,33 +814,27 @@ def portal_admin_user_edit(request, pk: int):
     if denied:
         return denied
 
-    email = request.POST.get("email", "").strip()
-    if email:
-        try:
-            validate_email(email)
-        except ValidationError:
-            messages.error(request, "Enter a valid email address.")
-            return HttpResponseRedirect(reverse("portal_admin_users"))
+    error = _apply_profile_fields(request, target)
+    if error:
+        messages.error(request, error)
+        return _user_detail_redirect(pk)
 
-    password = request.POST.get("password", "")
-    password_confirm = request.POST.get("password_confirm", "")
-    new_password = None
-    if password or password_confirm:
-        if password != password_confirm:
-            messages.error(request, "Passwords do not match.")
-            return HttpResponseRedirect(reverse("portal_admin_users"))
-        target.email = email
+    username = request.POST.get("username", target.username).strip()
+    if username != target.username:
         try:
-            validate_password(password, user=target)
-        except ValidationError as exc:
-            messages.error(request, " ".join(exc.messages))
-            return HttpResponseRedirect(reverse("portal_admin_users"))
-        new_password = password
+            _USERNAME_VALIDATOR(username)
+        except ValidationError:
+            messages.error(
+                request,
+                "Username may only contain letters, digits, and @/./+/-/_ characters.",
+            )
+            return _user_detail_redirect(pk)
+        if User.objects.filter(username=username).exclude(pk=target.pk).exists():
+            messages.error(request, f'A user named "{username}" already exists.')
+            return _user_detail_redirect(pk)
+        target.username = username
 
     is_self = target.pk == request.user.pk
-    target.email = email
-    target.first_name = _clipped_name(request.POST.get("first_name", ""))
-    target.last_name = _clipped_name(request.POST.get("last_name", ""))
     if not is_self:
         new_staff = _checked(request, "is_staff")
         new_active = _checked(request, "is_active")
@@ -772,12 +845,74 @@ def portal_admin_user_edit(request, pk: int):
             target.is_staff = new_staff or new_super
         else:
             target.is_staff = new_staff
-    if new_password is not None:
-        target.set_password(new_password)
+
+    if "active_config" in request.POST:
+        active_config_raw = request.POST.get("active_config", "").strip()
+        if active_config_raw == "":
+            target.active_config = None
+        elif active_config_raw.isdigit():
+            cfg = target.configs.filter(pk=int(active_config_raw)).first()
+            if cfg is None:
+                messages.error(request, "Active config must belong to this user.")
+                return _user_detail_redirect(pk)
+            target.active_config = cfg
+
+    if "active_version" in request.POST:
+        target.active_version = (request.POST.get("active_version", "") or "").strip()[:32] or None
+
+    if "oidc_issuer" in request.POST or "oidc_sub" in request.POST:
+        oidc_issuer = (request.POST.get("oidc_issuer", "") or "").strip()[:255] or None
+        oidc_sub = (request.POST.get("oidc_sub", "") or "").strip()[:255] or None
+        if bool(oidc_issuer) != bool(oidc_sub):
+            messages.error(request, "OIDC issuer and subject must both be set, or both cleared.")
+            return _user_detail_redirect(pk)
+        target.oidc_issuer = oidc_issuer
+        target.oidc_sub = oidc_sub
 
     target.save()
+
+    if "groups" in request.POST:
+        target.groups.set(
+            Group.objects.filter(pk__in=_parse_id_set(request.POST.getlist("groups")))
+        )
+    if "user_permissions" in request.POST:
+        target.user_permissions.set(
+            Permission.objects.filter(
+                pk__in=_parse_id_set(request.POST.getlist("user_permissions"))
+            )
+        )
+
     messages.success(request, f'Updated user "{target.username}".')
-    return HttpResponseRedirect(reverse("portal_admin_users"))
+    return _user_detail_redirect(pk)
+
+
+@portal_login_required
+def portal_profile(request):
+    """Any authenticated user can view/update their own name, email, and password."""
+    target = request.user
+    if request.method == "POST":
+        error = _apply_profile_fields(request, target)
+        if error:
+            messages.error(request, error)
+            return HttpResponseRedirect(reverse("portal_profile"))
+        target.save()
+        messages.success(request, "Profile updated.")
+        return HttpResponseRedirect(reverse("portal_profile"))
+
+    auth_label = "OIDC"
+    if not target.oidc_sub:
+        auth_label = (
+            "Local Password" if target.password and target.has_usable_password() else "Local Unset"
+        )
+    context = _portal_context(
+        request,
+        active_tab="profile",
+        title="Profile",
+        profile_user=target,
+        auth_label=auth_label,
+        has_local_password=bool(target.password and target.has_usable_password()),
+    )
+    return render(request, "portal/profile.html", context)
 
 
 @require_POST
@@ -822,7 +957,7 @@ def portal_admin_configs(request):
     context = _portal_context(
         request,
         active_tab="admin_configs",
-        title="All Configs",
+        title="Configs",
         config_rows=config_rows,
         total_count=len(config_rows),
         can_compare=Config.objects.count() >= 2,
@@ -831,6 +966,109 @@ def portal_admin_configs(request):
         selected_owner=selected_owner,
     )
     return render(request, "portal/admin_configs.html", context)
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_config_create(request):
+    name = (request.POST.get("name", "") or "").strip()[:255]
+    content = request.POST.get("content", "")
+    owner_raw = request.POST.get("user", "").strip()
+    owner = get_object_or_404(User, pk=int(owner_raw)) if owner_raw.isdigit() else None
+    if owner is None:
+        messages.error(request, "Choose an owner for the new config.")
+        return HttpResponseRedirect(reverse("portal_admin_configs"))
+    if not _can_manage_user(request, owner):
+        messages.error(request, _SUPERUSER_MANAGE_MSG)
+        return HttpResponseRedirect(reverse("portal_admin_configs"))
+    if content is None or content == "":
+        messages.error(request, "Config content is required.")
+        return HttpResponseRedirect(reverse("portal_admin_configs"))
+
+    cfg = Config.objects.create(user=owner, name=name or "", content=content.replace("\r\n", "\n"))
+    messages.success(request, f'Created config "{cfg.name}" for {owner.username}.')
+    return HttpResponseRedirect(f"{reverse('portal_config_detail', args=[cfg.pk])}?from=admin")
+
+
+@portal_staff_required
+def portal_admin_groups(request):
+    groups = list(Group.objects.annotate(user_count=Count("user")).order_by("name"))
+    context = _portal_context(
+        request,
+        active_tab="admin_groups",
+        title="Groups",
+        groups=groups,
+    )
+    return render(request, "portal/admin_groups.html", context)
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_group_create(request):
+    name = (request.POST.get("name", "") or "").strip()[:150]
+    if not name:
+        messages.error(request, "Group name is required.")
+        return HttpResponseRedirect(reverse("portal_admin_groups"))
+    if Group.objects.filter(name=name).exists():
+        messages.error(request, f'A group named "{name}" already exists.')
+        return HttpResponseRedirect(reverse("portal_admin_groups"))
+    group = Group.objects.create(name=name)
+    permission_ids = _parse_id_set(request.POST.getlist("permissions"))
+    if permission_ids:
+        group.permissions.set(Permission.objects.filter(pk__in=permission_ids))
+    messages.success(request, f'Created group "{group.name}".')
+    return HttpResponseRedirect(reverse("portal_admin_group_detail", args=[group.pk]))
+
+
+@portal_staff_required
+@require_GET
+def portal_admin_group_detail(request, pk: int):
+    group = get_object_or_404(Group.objects.prefetch_related("permissions"), pk=pk)
+    context = _portal_context(
+        request,
+        active_tab="admin_groups",
+        title=f"Group · {group.name}",
+        group=group,
+        all_permissions=list(
+            Permission.objects.select_related("content_type").order_by(
+                "content_type__app_label", "codename"
+            )
+        ),
+        selected_permission_ids={p.pk for p in group.permissions.all()},
+        member_count=group.user_set.count(),
+    )
+    return render(request, "portal/admin_group_detail.html", context)
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_group_edit(request, pk: int):
+    group = get_object_or_404(Group, pk=pk)
+    name = (request.POST.get("name", "") or "").strip()[:150]
+    if not name:
+        messages.error(request, "Group name is required.")
+        return HttpResponseRedirect(reverse("portal_admin_group_detail", args=[pk]))
+    if Group.objects.filter(name=name).exclude(pk=group.pk).exists():
+        messages.error(request, f'A group named "{name}" already exists.')
+        return HttpResponseRedirect(reverse("portal_admin_group_detail", args=[pk]))
+    group.name = name
+    group.save()
+    if "permissions" in request.POST:
+        group.permissions.set(
+            Permission.objects.filter(pk__in=_parse_id_set(request.POST.getlist("permissions")))
+        )
+    messages.success(request, f'Updated group "{group.name}".')
+    return HttpResponseRedirect(reverse("portal_admin_group_detail", args=[pk]))
+
+
+@require_POST
+@portal_staff_required
+def portal_admin_group_delete(request, pk: int):
+    group = get_object_or_404(Group, pk=pk)
+    name = group.name
+    group.delete()
+    messages.success(request, f'Deleted group "{name}".')
+    return HttpResponseRedirect(reverse("portal_admin_groups"))
 
 
 @portal_staff_required

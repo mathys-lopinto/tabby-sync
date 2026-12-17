@@ -142,19 +142,10 @@
                                              title="Actions">&#8943;</summary>
                                     <div class="tabby-menu-pop">
                                         {% if not u.is_superuser or is_superuser %}
-                                            <button type="button"
-                                                    class="tabby-menu-item"
-                                                    data-edit-user-action="{% url 'portal_admin_user_edit' u.pk %}"
-                                                    data-edit-user-username="{{ u.username }}"
-                                                    data-edit-user-first-name="{{ u.first_name }}"
-                                                    data-edit-user-last-name="{{ u.last_name }}"
-                                                    data-edit-user-email="{{ u.email }}"
-                                                    data-edit-user-active="{% if u.is_active %}1{% else %}0{% endif %}"
-                                                    data-edit-user-staff="{% if u.is_staff %}1{% else %}0{% endif %}"
-                                                    data-edit-user-superuser="{% if u.is_superuser %}1{% else %}0{% endif %}"
-                                                    data-edit-user-self="{% if u.pk == user_obj.pk %}1{% else %}0{% endif %}">
+                                            <a class="tabby-menu-item"
+                                               href="{% url 'portal_admin_user_detail' u.pk %}">
                                                 Edit user
-                                            </button>
+                                            </a>
                                             <button type="button"
                                                     class="tabby-menu-item"
                                                     data-confirm-action="{% url 'portal_admin_user_rotate_token' u.pk %}"

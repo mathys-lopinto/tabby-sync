@@ -1,0 +1,61 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>Groups</h1>
+            <p class="tabby-subtitle">Django auth groups and their permissions</p>
+        </div>
+        <button type="button" class="tabby-btn tabby-btn--primary" data-dialog-open="create-group-dialog">
+            + New group
+        </button>
+    </div>
+
+    {% if groups %}
+        <div class="tabby-table-wrap">
+            <table class="tabby-table">
+                <thead>
+                    <tr>
+                        <th>Group</th>
+                        <th>Members</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in groups %}
+                        <tr>
+                            <td><a href="{% url 'portal_admin_group_detail' g.pk %}"><strong>{{ g.name }}</strong></a></td>
+                            <td class="tabby-hint">{{ g.user_count }}</td>
+                            <td class="tabby-menu-cell">
+                                <a class="tabby-btn tabby-btn--sm" href="{% url 'portal_admin_group_detail' g.pk %}">Edit</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="tabby-empty">No groups yet. Create one to assign permissions to users.</div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_dialogs %}
+<dialog id="create-group-dialog" class="tabby-dialog">
+    <h2>New group</h2>
+    <p>Groups bundle permissions you can assign on a user detail page.</p>
+    <form method="post" action="{% url 'portal_admin_group_create' %}">
+        {% csrf_token %}
+        <div class="tabby-form-group">
+            <label for="new-group-name">Name</label>
+            <input id="new-group-name" type="text" name="name" required maxlength="150"
+                   placeholder="editors">
+        </div>
+        <div class="tabby-dialog-actions">
+            <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="tabby-btn tabby-btn--primary">Create group</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

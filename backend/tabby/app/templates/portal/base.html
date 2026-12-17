@@ -24,11 +24,15 @@
                 <nav class="tabby-shell-nav tabby-desktop-only" aria-label="Primary">
                     <a class="tabby-nav-tab{% if active_tab == 'my_sync' %} is-active{% endif %}"
                        href="{% url 'portal_home' %}">My Sync</a>
+                    <a class="tabby-nav-tab{% if active_tab == 'profile' %} is-active{% endif %}"
+                       href="{% url 'portal_profile' %}">Profile</a>
                     {% if is_staff %}
                         <a class="tabby-nav-tab{% if active_tab == 'admin_users' %} is-active{% endif %}"
                            href="{% url 'portal_admin_users' %}">Users</a>
                         <a class="tabby-nav-tab{% if active_tab == 'admin_configs' %} is-active{% endif %}"
-                           href="{% url 'portal_admin_configs' %}">All Configs</a>
+                           href="{% url 'portal_admin_configs' %}">Configs</a>
+                        <a class="tabby-nav-tab{% if active_tab == 'admin_groups' %} is-active{% endif %}"
+                           href="{% url 'portal_admin_groups' %}">Groups</a>
                         <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
                            href="{% url 'portal_admin_status' %}">Status</a>
                         {% if show_django_admin %}
@@ -42,7 +46,8 @@
 
         <div class="tabby-shell-right">
             {% if user_obj.is_authenticated %}
-                <span class="tabby-user-chip tabby-desktop-only">{{ user_obj.username }}</span>
+                <a class="tabby-user-chip tabby-desktop-only" href="{% url 'portal_profile' %}"
+                   title="Edit profile">{{ user_obj.username }}</a>
             {% endif %}
             <span class="tabby-theme-controls">
                 {% include "tabby/includes/palette_switcher.html" %}
@@ -70,11 +75,15 @@
             <nav class="tabby-mobile-nav" aria-label="Mobile navigation">
                 <a class="tabby-nav-tab{% if active_tab == 'my_sync' %} is-active{% endif %}"
                    href="{% url 'portal_home' %}">My Sync</a>
+                <a class="tabby-nav-tab{% if active_tab == 'profile' %} is-active{% endif %}"
+                   href="{% url 'portal_profile' %}">Profile</a>
                 {% if is_staff %}
                     <a class="tabby-nav-tab{% if active_tab == 'admin_users' %} is-active{% endif %}"
                        href="{% url 'portal_admin_users' %}">Users</a>
                     <a class="tabby-nav-tab{% if active_tab == 'admin_configs' %} is-active{% endif %}"
-                       href="{% url 'portal_admin_configs' %}">All Configs</a>
+                       href="{% url 'portal_admin_configs' %}">Configs</a>
+                    <a class="tabby-nav-tab{% if active_tab == 'admin_groups' %} is-active{% endif %}"
+                       href="{% url 'portal_admin_groups' %}">Groups</a>
                     <a class="tabby-nav-tab{% if active_tab == 'admin_status' %} is-active{% endif %}"
                        href="{% url 'portal_admin_status' %}">Server Status</a>
                     {% if show_django_admin %}
@@ -84,7 +93,7 @@
                 {% endif %}
             </nav>
             <div class="tabby-mobile-footer">
-                <span class="tabby-user-chip">{{ user_obj.username }}</span>
+                <a class="tabby-user-chip" href="{% url 'portal_profile' %}">{{ user_obj.username }}</a>
                 <form class="tabby-shell-logout" method="post" action="{{ logout_url }}">
                     {% csrf_token %}
                     <button type="submit">Log out</button>

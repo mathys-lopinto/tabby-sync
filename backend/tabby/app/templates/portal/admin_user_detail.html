@@ -1,0 +1,223 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+<section class="tabby-portal-card">
+    <div class="tabby-card-head">
+        <div>
+            <p class="tabby-hint" style="margin: 0 0 0.35rem;">
+                <a href="{% url 'portal_admin_users' %}">&larr; Users</a>
+            </p>
+            <h1>{{ target.username }}</h1>
+            <p class="tabby-subtitle">
+                Django Admin-equivalent user record
+                {% if is_self %}&middot; This is your account{% endif %}
+            </p>
+        </div>
+        <div class="tabby-actions">
+            {% if target.is_superuser %}
+                <span class="tabby-badge tabby-badge--accent">Superuser</span>
+            {% elif target.is_staff %}
+                <span class="tabby-badge tabby-badge--accent">Staff</span>
+            {% else %}
+                <span class="tabby-badge tabby-badge--muted">Sync user</span>
+            {% endif %}
+            {% if not target.is_active %}
+                <span class="tabby-badge tabby-badge--muted">Disabled</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not can_manage %}
+        <p class="tabby-hint">Only a superuser can change this account. Viewing read-only.</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'portal_admin_user_edit' target.pk %}" class="tabby-user-detail-form">
+        {% csrf_token %}
+
+        <div class="tabby-form-section-label">Profile</div>
+        <div class="tabby-form-grid">
+            <div class="tabby-form-group">
+                <label for="user-username">Username</label>
+                <input id="user-username" type="text" name="username" required maxlength="150"
+                       value="{{ target.username }}"{% if not can_manage %} disabled{% endif %}>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-email">Email</label>
+                <input id="user-email" type="email" name="email" value="{{ target.email }}"
+                       {% if not can_manage %} disabled{% endif %}>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-first-name">First name</label>
+                <input id="user-first-name" type="text" name="first_name" maxlength="150"
+                       value="{{ target.first_name }}"{% if not can_manage %} disabled{% endif %}>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-last-name">Last name</label>
+                <input id="user-last-name" type="text" name="last_name" maxlength="150"
+                       value="{{ target.last_name }}"{% if not can_manage %} disabled{% endif %}>
+            </div>
+        </div>
+
+        <div class="tabby-form-section-label">Local password</div>
+        <p class="tabby-hint" style="margin-top: 0;">
+            {% if has_local_password %}Password is set.{% else %}No local password (Local Unset).{% endif %}
+            Leave blank to keep the current password.
+        </p>
+        <div class="tabby-form-grid">
+            <div class="tabby-form-group">
+                <label for="user-password">New password</label>
+                <input id="user-password" type="password" name="password" autocomplete="new-password"
+                       {% if not can_manage %} disabled{% endif %}>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-password-confirm">Confirm password</label>
+                <input id="user-password-confirm" type="password" name="password_confirm"
+                       autocomplete="new-password"{% if not can_manage %} disabled{% endif %}>
+            </div>
+        </div>
+
+        <div class="tabby-form-section-label">Access roles</div>
+        {% if is_self %}
+            <p class="tabby-hint">Your own Active / Staff / Superuser flags stay locked so you cannot lock yourself out.</p>
+        {% endif %}
+        <div class="tabby-form-group">
+            <label class="tabby-checkbox-label">
+                <input type="checkbox" name="is_active" value="1"
+                       {% if target.is_active %}checked{% endif %}
+                       {% if not can_manage or is_self %}disabled{% endif %}>
+                Active (can sign in and sync)
+            </label>
+            <label class="tabby-checkbox-label">
+                <input type="checkbox" name="is_staff" value="1"
+                       {% if target.is_staff %}checked{% endif %}
+                       {% if not can_manage or is_self %}disabled{% endif %}>
+                Staff (manage users, configs, groups, and status)
+            </label>
+            {% if is_superuser %}
+                <label class="tabby-checkbox-label">
+                    <input type="checkbox" name="is_superuser" value="1"
+                           {% if target.is_superuser %}checked{% endif %}
+                           {% if not can_manage or is_self %}disabled{% endif %}>
+                    Superuser (full administrative privileges)
+                </label>
+            {% endif %}
+        </div>
+
+        <div class="tabby-form-section-label">Groups</div>
+        <div class="tabby-form-group">
+            {# Sentinel so an empty multi-select still posts "groups" and clears membership. #}
+            <input type="hidden" name="groups" value="">
+            <select name="groups" id="user-groups" multiple size="6"
+                    {% if not can_manage %}disabled{% endif %}>
+                {% for g in all_groups %}
+                    <option value="{{ g.pk }}"{% if g.pk in selected_group_ids %} selected{% endif %}>
+                        {{ g.name }}
+                    </option>
+                {% empty %}
+                    <option disabled value="">No groups defined yet</option>
+                {% endfor %}
+            </select>
+            <p class="tabby-hint">Hold Ctrl/Cmd to select multiple. Manage group definitions under Groups.</p>
+        </div>
+
+        <details class="tabby-disclosure">
+            <summary>User permissions (advanced)</summary>
+            <div class="tabby-form-group" style="margin-top: 0.75rem;">
+                <input type="hidden" name="user_permissions" value="">
+                <select name="user_permissions" id="user-permissions" multiple size="10"
+                        {% if not can_manage %}disabled{% endif %}>
+                    {% for p in all_permissions %}
+                        <option value="{{ p.pk }}"{% if p.pk in selected_permission_ids %} selected{% endif %}>
+                            {{ p.content_type.app_label }}.{{ p.codename }} — {{ p.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </details>
+
+        <div class="tabby-form-section-label">Tabby sync</div>
+        <div class="tabby-form-grid">
+            <div class="tabby-form-group">
+                <label for="user-active-config">Active config</label>
+                <select id="user-active-config" name="active_config"
+                        {% if not can_manage %}disabled{% endif %}>
+                    <option value="">— None —</option>
+                    {% for cfg in user_configs %}
+                        <option value="{{ cfg.pk }}"{% if target.active_config_id == cfg.pk %} selected{% endif %}>
+                            {{ cfg.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-active-version">Active Tabby version</label>
+                <input id="user-active-version" type="text" name="active_version" maxlength="32"
+                       value="{{ target.active_version|default:'' }}"
+                       {% if not can_manage %}disabled{% endif %}>
+            </div>
+        </div>
+
+        <div class="tabby-form-section-label">OIDC identity</div>
+        <div class="tabby-form-grid">
+            <div class="tabby-form-group">
+                <label for="user-oidc-issuer">Issuer</label>
+                <input id="user-oidc-issuer" type="text" name="oidc_issuer" maxlength="255"
+                       value="{{ target.oidc_issuer|default:'' }}"
+                       {% if not can_manage %}disabled{% endif %}>
+            </div>
+            <div class="tabby-form-group">
+                <label for="user-oidc-sub">Subject</label>
+                <input id="user-oidc-sub" type="text" name="oidc_sub" maxlength="255"
+                       value="{{ target.oidc_sub|default:'' }}"
+                       {% if not can_manage %}disabled{% endif %}>
+            </div>
+        </div>
+        <p class="tabby-hint">Both issuer and subject must be set together, or both left empty.</p>
+
+        <div class="tabby-hint" style="margin: 1rem 0;">
+            Last login:
+            {% if target.last_login %}{{ target.last_login|timesince }} ago{% else %}Never{% endif %}
+            &middot; Joined: {{ target.date_joined|date:"Y-m-d H:i" }}
+        </div>
+
+        {% if can_manage %}
+            <div class="tabby-dialog-actions" style="justify-content: flex-start;">
+                <a class="tabby-btn" href="{% url 'portal_admin_users' %}">Cancel</a>
+                <button type="submit" class="tabby-btn tabby-btn--primary">Save user</button>
+            </div>
+        {% endif %}
+    </form>
+
+    {% if can_manage %}
+        <div class="tabby-form-section-label" style="margin-top: 1.5rem;">Actions</div>
+        <div class="tabby-actions" style="flex-wrap: wrap; gap: 0.5rem;">
+            <form method="post" action="{% url 'portal_admin_user_rotate_token' target.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="tabby-btn tabby-btn--sm">Rotate sync token</button>
+            </form>
+            {% if target.oidc_sub %}
+                <form method="post" action="{% url 'portal_admin_user_unlink_oidc' target.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="tabby-btn tabby-btn--sm">Unlink OIDC</button>
+                </form>
+            {% endif %}
+            {% if not is_self %}
+                <form method="post" action="{% url 'portal_admin_user_toggle_active' target.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="tabby-btn tabby-btn--sm">
+                        {% if target.is_active %}Disable account{% else %}Enable account{% endif %}
+                    </button>
+                </form>
+                <button type="button"
+                        class="tabby-btn tabby-btn--sm tabby-btn--danger"
+                        data-confirm-action="{% url 'portal_admin_user_delete' target.pk %}"
+                        data-confirm-title="Delete user &quot;{{ target.username }}&quot;?"
+                        data-confirm-message="This permanently deletes {{ target.username }} and all stored configs for this account."
+                        data-confirm-submit="Delete user">
+                    Delete user
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

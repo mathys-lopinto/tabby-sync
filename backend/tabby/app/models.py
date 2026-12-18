@@ -37,8 +37,18 @@ class User(AbstractUser):
     )
     active_version = models.CharField(max_length=32, null=True, blank=True)
     config_sync_token_hash = models.CharField(max_length=64, db_index=True, blank=True)
+    oidc_issuer = models.CharField(max_length=255, null=True, blank=True)
+    oidc_sub = models.CharField(max_length=255, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     modified_at = models.DateTimeField(auto_now=True)
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                fields=["oidc_issuer", "oidc_sub"],
+                name="unique_user_oidc_identity",
+            ),
+        ]
 
     def set_new_token(self) -> str:
         token = secrets.token_hex(64)
@@ -51,4 +61,8 @@ class User(AbstractUser):
     def save(self, *args, **kwargs):
         if not self.config_sync_token_hash:
             self.set_new_token()
+        if not self.oidc_issuer:
+            self.oidc_issuer = None
+        if not self.oidc_sub:
+            self.oidc_sub = None
         super().save(*args, **kwargs)

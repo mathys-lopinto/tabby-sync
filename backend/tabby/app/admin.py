@@ -1,20 +1,49 @@
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.db.models import Count
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import path, reverse
 
 from .models import Config, User
 
+admin.site.site_header = "Tabby Sync"
+admin.site.site_title = "Tabby Sync"
+admin.site.index_title = "Administration"
+admin.site.site_url = "/oidc/token/" if getattr(settings, "OIDC_ENABLED", False) else None
+
 
 class SyncUserAdmin(UserAdmin):
     change_form_template = "admin/app/user/change_form.html"
 
+    list_display = (
+        "username",
+        "email",
+        "is_staff",
+        "is_superuser",
+        "oidc_linked",
+        "config_count",
+        "last_login",
+    )
+
     fieldsets = UserAdmin.fieldsets + (
         ("Tabby sync", {"fields": ("active_config", "active_version")}),
+        ("OIDC", {"fields": ("oidc_issuer", "oidc_sub"), "classes": ("collapse",)}),
     )
 
     actions = ["regenerate_token"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(_config_count=Count("configs"))
+
+    @admin.display(boolean=True, description="OIDC")
+    def oidc_linked(self, obj):
+        return bool(obj.oidc_sub)
+
+    @admin.display(description="Configs", ordering="_config_count")
+    def config_count(self, obj):
+        return getattr(obj, "_config_count", obj.configs.count())
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -67,6 +96,7 @@ class SyncUserAdmin(UserAdmin):
             "opts": self.model._meta,
             "user_obj": user,
             "token": token,
+            "server_url": request.build_absolute_uri("/").rstrip("/"),
         }
         return render(request, "admin/app/user/sync_token_shown.html", context)
 
@@ -81,5 +111,12 @@ class SyncUserAdmin(UserAdmin):
             )
 
 
+class ConfigAdmin(admin.ModelAdmin):
+    list_display = ("name", "user", "last_used_with_version", "modified_at")
+    list_filter = ("user",)
+    search_fields = ("name", "user__username")
+    readonly_fields = ("created_at", "modified_at")
+
+
 admin.site.register(User, SyncUserAdmin)
-admin.site.register(Config)
+admin.site.register(Config, ConfigAdmin)

@@ -5,7 +5,7 @@ import pytest
 from django.contrib import admin
 from django.contrib.messages.storage.fallback import FallbackStorage
 
-from tabby.app.admin import SyncUserAdmin
+from tabby.app.admin import ConfigAdmin, SyncUserAdmin
 from tabby.app.models import Config, User, hash_token
 
 
@@ -17,6 +17,35 @@ class TestSyncUserAdminRegistration:
 
     def test_config_is_registered(self):
         assert Config in admin.site._registry
+        assert isinstance(admin.site._registry[Config], ConfigAdmin)
+
+    def test_admin_branding_and_list_displays(self, client, user, config):
+        assert admin.site.site_header == "Tabby Sync"
+        assert admin.site.site_title == "Tabby Sync"
+        user.oidc_issuer = "https://idp.example/"
+        user.oidc_sub = "sub-1"
+        user.save()
+
+        superuser = User.objects.create_superuser(username="root", password="s3cret!", email="r@x")
+        client.force_login(superuser)
+
+        r_users = client.get("/admin/app/user/")
+        assert r_users.status_code == 200
+        html = r_users.content.decode()
+        assert "tabby/css/tabby.css" in html
+        assert "tabby/js/theme.js" in html
+        assert 'data-tabby-palette="tabby"' in html
+        assert 'data-tabby-palette="swiss"' in html
+        assert 'data-tabby-palette="nord"' in html
+
+        r_configs = client.get("/admin/app/config/")
+        assert r_configs.status_code == 200
+        assert b"laptop" in r_configs.content
+
+        ma = admin.site._registry[User]
+        assert ma.oidc_linked(user) is True
+        assert ma.oidc_linked(superuser) is False
+        assert ma.config_count(user) == 1
 
     def test_tabby_sync_fieldset_present(self):
         ma = admin.site._registry[User]

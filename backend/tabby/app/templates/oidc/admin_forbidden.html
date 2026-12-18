@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Admin access required{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="tabby-card tabby-card--narrow tabby-card--centered">
+    <div class="tabby-icon-circle tabby-icon-circle--danger" aria-hidden="true">!</div>
+    <h1>Admin access required</h1>
+    <p class="tabby-subtitle" style="margin-bottom: 1.5rem;">
+        You are signed in as <strong>{{ user_obj.username }}</strong>, which does
+        not have administrator privileges.
+    </p>
+    <div class="tabby-actions tabby-actions--center">
+        <a class="tabby-btn tabby-btn--primary" href="{% url 'oidc_self_service_token' %}">
+            Manage my sync token
+        </a>
+        <form method="post" action="{% url 'oidc_logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="tabby-btn">Log out</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

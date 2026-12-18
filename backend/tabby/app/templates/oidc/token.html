@@ -1,0 +1,128 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}My sync token{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block usertools %}
+<div id="user-tools">
+    <span>Signed in as <strong>{{ user_obj.username }}</strong></span>
+    {% if is_staff %}
+        / <a href="{% url 'admin:index' %}">Django Admin</a>
+    {% endif %}
+    /
+    <form id="logout-form" method="post" action="{% url 'oidc_logout' %}">
+        {% csrf_token %}
+        <button type="submit">Log out</button>
+    </form>
+    <span class="tabby-theme-controls">
+        {% include "tabby/includes/palette_switcher.html" %}
+        {% include "admin/color_theme_toggle.html" %}
+    </span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="tabby-card">
+    <div class="tabby-card-head">
+        <div>
+            <h1>My Sync Token</h1>
+            <p class="tabby-subtitle">
+                Configure Tabby desktop under <strong>Settings &rarr; Config sync</strong>.
+            </p>
+        </div>
+        <div class="tabby-badges">
+            {% if has_token %}
+                <span class="tabby-badge tabby-badge--ok">&bull; Token Active</span>
+            {% else %}
+                <span class="tabby-badge tabby-badge--muted">No Token</span>
+            {% endif %}
+            {% if oidc_linked %}
+                <span class="tabby-badge tabby-badge--accent">OIDC &middot; {{ oidc_provider_name }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <label class="tabby-field-label" for="sync-server-url">Sync Server URL</label>
+    <div class="tabby-copy-row">
+        <input id="sync-server-url" class="tabby-mono-input" type="text" readonly value="{{ server_url }}">
+        <button type="button" class="tabby-btn" data-copy-target="sync-server-url">Copy</button>
+    </div>
+
+    {% if token %}
+        <div class="tabby-token-alert">
+            <h2>New sync token &mdash; shown once</h2>
+            <p class="tabby-hint">
+                Copy this token now. Reloading this page discards it &mdash; only its SHA-256 hash is stored.
+            </p>
+            <div class="tabby-copy-row">
+                <input id="sync-token" class="tabby-mono-input" type="text" readonly value="{{ token }}">
+                <button type="button" class="tabby-btn tabby-btn--primary" data-copy-target="sync-token">
+                    Copy token
+                </button>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="tabby-stats">
+        <div class="tabby-stat">
+            <div class="tabby-stat-label">Synced Configs</div>
+            <div class="tabby-stat-value">
+                {{ config_count }} config{{ config_count|pluralize }}
+            </div>
+            <div class="tabby-stat-sub">
+                {% if config_names %}
+                    {{ config_names|join:" · " }}{% if config_count > 3 %} &hellip;{% endif %}
+                {% else %}
+                    No configs uploaded yet
+                {% endif %}
+            </div>
+        </div>
+        <div class="tabby-stat">
+            <div class="tabby-stat-label">Last Synced</div>
+            <div class="tabby-stat-value">
+                {% if last_synced_at %}
+                    {{ last_synced_at|timesince }} ago
+                {% else %}
+                    Never
+                {% endif %}
+            </div>
+            <div class="tabby-stat-sub">
+                {% if last_version %}
+                    Tabby {{ last_version }}
+                {% else %}
+                    SHA-256 hashed at rest
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="tabby-card-footer">
+        <p class="tabby-hint">
+            Lost your token? Rotating immediately invalidates your previous token.
+        </p>
+        <div class="tabby-actions">
+            <button type="button"
+                    class="tabby-btn tabby-btn--danger"
+                    data-dialog-open="rotate-token-dialog">
+                Regenerate sync token
+            </button>
+        </div>
+    </div>
+</div>
+
+<dialog id="rotate-token-dialog" class="tabby-dialog">
+    <h2>Regenerate sync token?</h2>
+    <p>
+        Your current token will stop working immediately. Any Tabby desktop
+        client using it will need to be updated with the new token.
+    </p>
+    <div class="tabby-dialog-actions">
+        <button type="button" class="tabby-btn" data-dialog-close>Cancel</button>
+        <form method="post" action="{% url 'oidc_self_service_regenerate_token' %}">
+            {% csrf_token %}
+            <button type="submit" class="tabby-btn tabby-btn--danger">Rotate token</button>
+        </form>
+    </div>
+</dialog>
+{% endblock %}

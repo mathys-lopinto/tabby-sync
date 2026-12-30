@@ -50,11 +50,11 @@ If you only want your `config.yaml` synced between your machines, you end up run
 
 ## Stack
 
-- Python 3.14, Django 6, Django REST Framework
+- Python 3.14+, Django 6, Django REST Framework
 - Postgres 18 by default (SQLite and MySQL/MariaDB also supported)
 - Caddy 2 as reverse proxy (ACME / Let's Encrypt by default, self-signed for LAN)
 - Gunicorn, WhiteNoise
-- Containerized with a multi-stage Dockerfile on `python:3.14-slim`
+- Containerized with a multi-stage Dockerfile on `python:3.15-slim`
 
 ## Requirements
 
@@ -114,12 +114,14 @@ The default `docker-compose.yml` runs three services: `tabby` (Django/gunicorn),
 
 ```bash
 cp .env.example .env
-# Fill in DB_PASSWORD, DJANGO_SECRET_KEY, DOMAIN and ACME_EMAIL
+# Fill in DB_PASSWORD (letters and digits only), DJANGO_SECRET_KEY, DOMAIN and ACME_EMAIL
 docker compose up -d
 docker compose exec tabby /app/manage.sh createsuperuser
 ```
 
 By default the compose file pulls the published image from `ghcr.io/mathys-lopinto/tabby-sync:latest`. To build locally instead, swap the `image:` and `build:` comments in `docker-compose.yml`.
+
+The app refuses to start while `DJANGO_SECRET_KEY` is missing or left to the `change-me` placeholder. Generate one with `openssl rand -hex 32`.
 
 A plain-text `/api/health` endpoint returns `ok` with no authentication required, suitable for uptime probes.
 
@@ -129,12 +131,29 @@ If the host is not reachable from the Internet, ACME cannot complete. In that ca
 
 ```bash
 ./scripts/generate-cert.sh
-docker compose up -d
+docker compose up -d --force-recreate caddy
 ```
 
 Every client will raise a trust warning until the certificate is imported into its trust store. On the host running Tabby desktop, add `caddy/ssl/fullchain.pem` to the system's trusted CA store (e.g. `sudo cp fullchain.pem /usr/local/share/ca-certificates/tabby-sync.crt && sudo update-ca-certificates` on Debian/Ubuntu, or import it via Keychain Access on macOS, or the certificate manager on Windows).
 
-### Local development (without Docker)
+Certificates generated before v1.0.2 are rejected by Tabby when imported as a trusted CA (`Failed to fetch`). Run the script again, recreate Caddy and import the new certificate.
+
+### Upgrading
+
+Both the image and the files of this repository (`docker-compose.yml`, `caddy/Caddyfile`) carry fixes, so update both. `docker compose up -d` alone does not fetch a newer `latest` image.
+
+```bash
+git pull   # if you edited the Caddyfile, keep your `tls` line
+docker compose pull
+docker compose up -d
+docker compose up -d --force-recreate caddy   # reload the Caddyfile
+```
+
+Back up the database first: `docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql`.
+
+If you run your own reverse proxy instead of the bundled Caddy, make it buffer request bodies and limit their size and duration. Otherwise a few slow clients can occupy every backend worker.
+
+### Local development
 
 A development overlay disables Caddy and exposes the backend directly on port 9090:
 
@@ -174,7 +193,7 @@ Every client gets its own user. Sync tokens are stored hashed in the database an
 2. Go to **Users** and click **Add user**.
    - Set a username.
    - Set **Password-based authentication** to **Disabled** (the account only uses its Bearer token).
-3. Save. The admin redirects to a dedicated page that displays the newly-issued sync token in a read-only field. Click **Copy** and keep it somewhere safe.
+3. Save. The admin shows a dedicated page that displays the newly-issued sync token in a read-only field. Click **Copy** and keep it somewhere safe.
 4. In Tabby desktop, go to **Settings** then **Config sync** and paste:
    - **Server:** your deployment URL (e.g. `https://sync.yourdomain.com`).
    - **Token:** the value copied above.
@@ -182,6 +201,8 @@ Every client gets its own user. Sync tokens are stored hashed in the database an
 If you missed the token or lost it, open the user's edit page and click **Regenerate sync token**. A new token is issued, the old one is invalidated and Tabby desktop will need to be reconfigured with the new value.
 
 Never grant `is_staff` or `is_superuser` to a sync-only user. Keep the admin privileges on a separate account.
+
+Only superusers can manage superusers, their configs, and account privileges. Other staff permissions are still powerful: `change_user` lets a staff member issue a token for any regular user, and therefore read that user's configs.
 
 ### Scripted provisioning
 
@@ -196,7 +217,7 @@ TOKEN=$(docker compose exec -T tabby /app/manage.sh refresh_token alice)
 
 ## Database selection
 
-The backend is database-agnostic. Set `DATABASE_URL` accordingly:
+The backend is database-agnostic. Set `DATABASE_URL` accordingly. The provided `docker-compose.yml` always uses its own Postgres service and ignores a `DATABASE_URL` set in `.env`; edit the compose file to use another database.
 
 ```env
 # SQLite (no driver needed)
@@ -213,9 +234,13 @@ DATABASE_URL=mysql://tabby:pass@host:3306/tabby
 
 Sync tokens are stored as SHA-256 hashes. The cleartext is surfaced exactly once at creation or on rotation through the admin UI or the `create_sync_user` / `refresh_token` CLI commands. A database dump does not expose usable tokens.
 
+The configs themselves are stored as received, so a database dump does expose their content. Protect your backups, and use Tabby's Vault with **Encrypt config file** if your config holds secrets: the server then only stores the encrypted version.
+
 The `config_sync_token` is a bearer secret. Anyone holding it can read and overwrite the user's Tabby configuration, so it should be treated as a password and rotated if it is ever exposed.
 
-The default deployment forces all traffic through Caddy with TLS. The backend container has no published ports and is not directly reachable from outside the Docker network. Secure cookie flags are enabled by default.
+The default deployment forces all traffic through Caddy with TLS. The backend container has no published ports and is not directly reachable from outside the Docker network. `docker-compose.yml` enables secure cookie flags; set `SECURE_COOKIES=True` yourself if you run the image another way.
+
+The admin login has no attempt limit. Use a strong password, and restrict `/admin/` by IP if you can.
 
 The Django admin is the only supported way to provision users through a browser. Sync-only users should never be granted `is_staff` or `is_superuser`.
 
@@ -225,7 +250,7 @@ A GitHub Actions CI workflow runs Ruff lint, Ruff format check, and the full pyt
 
 A separate release workflow builds and publishes a multi-tagged Docker image to `ghcr.io/mathys-lopinto/tabby-sync` whenever a `v*.*.*` git tag is pushed. Stable tags move `:latest`; any pre-release tag (`alpha`/`beta`/`rc`) keeps its own tag only.
 
-Dependabot watches the Poetry, Docker and GitHub Actions ecosystems and opens grouped pull requests for dependency updates.
+Dependabot watches the Poetry, Docker, Docker Compose and GitHub Actions ecosystems and opens grouped pull requests for dependency updates.
 
 ## Credits
 

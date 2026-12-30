@@ -55,14 +55,44 @@ def test_debug_default_is_false(monkeypatch):
     assert s.DEBUG is False
 
 
-def test_secret_key_falls_back_to_insecure_default(monkeypatch):
+@pytest.mark.parametrize("value", [None, "", "change-me", "django-insecure", " changeme "])
+def test_placeholder_secret_key_refused_in_production(monkeypatch, value):
+    from django.core.exceptions import ImproperlyConfigured
+
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
+        reload_settings(
+            monkeypatch,
+            DJANGO_SECRET_KEY=value,
+            DEBUG="False",
+            DATABASE_URL="sqlite:///:memory:",
+        )
+
+
+def test_secret_key_falls_back_to_insecure_default_in_debug(monkeypatch):
     s = reload_settings(
         monkeypatch,
         DJANGO_SECRET_KEY=None,
-        DEBUG="False",
+        DEBUG="True",
         DATABASE_URL="sqlite:///:memory:",
     )
     assert s.SECRET_KEY == "django-insecure"
+
+
+def test_real_secret_key_is_used(monkeypatch):
+    s = reload_settings(
+        monkeypatch,
+        DJANGO_SECRET_KEY="a" * 64,
+        DEBUG="False",
+        DATABASE_URL="sqlite:///:memory:",
+    )
+    assert s.SECRET_KEY == "a" * 64
+
+
+def test_api_does_not_accept_basic_auth(monkeypatch):
+    s = reload_settings(monkeypatch, DJANGO_SECRET_KEY="t", DATABASE_URL="sqlite:///:memory:")
+    assert s.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == (
+        "rest_framework.authentication.SessionAuthentication",
+    )
 
 
 def test_secure_proxy_ssl_header_is_set(monkeypatch):

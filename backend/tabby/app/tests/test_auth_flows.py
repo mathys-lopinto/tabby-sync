@@ -98,3 +98,15 @@ class TestSessionAndBearerInteraction:
         r = api_client.get("/api/1/user")
         assert r.status_code == 200
         assert r.json()["username"] == "alice"
+
+
+@pytest.mark.django_db
+def test_api_rejects_account_password_over_basic_auth(api_client):
+    import base64
+
+    from tabby.app.models import User
+
+    User.objects.create_user(username="carol", password="Corr3ct-horse-battery")
+    cred = base64.b64encode(b"carol:Corr3ct-horse-battery").decode()
+    r = api_client.get("/api/1/configs", HTTP_AUTHORIZATION=f"Basic {cred}")
+    assert r.status_code == 403

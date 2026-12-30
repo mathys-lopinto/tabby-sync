@@ -3,21 +3,38 @@
 .gitignore
 .gitattributes
 
+# Patterns without **/ only match at the root of the build context.
+
 # Environment / secrets
-.env
-.env.*
+**/.env
+**/.env.*
+
+# Local databases (dev SQLite files hold users and configs)
+**/*.db
+**/*.db-*
+**/*.sqlite3
+**/*.sqlite3-*
+
+# Certificates and keys
+**/*.pem
+**/*.key
 
 # Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/.venv/
+**/venv/
 
-# Tool caches
-.ruff_cache/
-.mypy_cache/
-.pytest_cache/
+# Tool caches & coverage
+**/.ruff_cache/
+**/.mypy_cache/
+**/.pytest_cache/
+**/htmlcov/
+**/.coverage
+**/.coverage.*
+**/coverage.xml
+**/node_modules/
 
 # Editors
 .vscode/

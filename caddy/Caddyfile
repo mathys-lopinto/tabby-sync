@@ -4,6 +4,15 @@
 
 	# ACME email for Let's Encrypt (recovery and expiry notices).
 	email {$ACME_EMAIL}
+
+	# Drop clients that send headers or bodies too slowly, so a few slow
+	# connections cannot hold the backend workers.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+		}
+	}
 }
 
 # =============================================================================
@@ -19,11 +28,8 @@
 #      caddy/ssl/fullchain.pem and caddy/ssl/privkey.pem (ECDSA P-256).
 #   3. Inside the site block below, uncomment the `tls ...` line so Caddy
 #      uses that certificate instead of requesting one from Let's Encrypt.
-#   4. Optional: in docker-compose.https.yml, drop the "80:80" port mapping
-#      since the HTTP-01 challenge is no longer needed.
-#   5. Recreate the stack:
-#        docker compose -f docker-compose.yml -f docker-compose.https.yml \
-#          up -d --force-recreate caddy
+#   4. Apply the change (needed after any edit of this file):
+#        docker compose up -d --force-recreate caddy
 #
 # Clients will raise a trust warning on the self-signed certificate until
 # it is imported into their trust store by hand.
@@ -48,7 +54,13 @@
 
 	@allowed path /api/* /admin/* /static/*
 	handle @allowed {
-		reverse_proxy tabby:80
+		reverse_proxy tabby:80 {
+			# Receive the whole body before passing the request on: gunicorn
+			# workers then never wait on a slow client. Must stay larger than
+			# max_size above: a buffer of the same size fills up right before
+			# the limit triggers, and the stalled request goes through.
+			request_buffers 3MB
+		}
 	}
 
 	handle {

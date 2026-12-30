@@ -22,6 +22,14 @@ updates:
           day: monday
       open-pull-requests-limit: 3
 
+    # Caddy and Postgres images pinned in docker-compose.yml.
+    - package-ecosystem: docker-compose
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+      open-pull-requests-limit: 3
+
     # GitHub Actions versions pinned in the workflows.
     - package-ecosystem: github-actions
       directory: /

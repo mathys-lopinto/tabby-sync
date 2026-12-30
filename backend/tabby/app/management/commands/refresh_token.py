@@ -20,8 +20,7 @@ class Command(BaseCommand):
         except User.DoesNotExist as exc:
             raise CommandError(f"User {username!r} does not exist.") from exc
 
-        token = user.set_new_token()
-        user.save()
+        token = user.rotate_token()
 
         self.stderr.write(
             self.style.WARNING(

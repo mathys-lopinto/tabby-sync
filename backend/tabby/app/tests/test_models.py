@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import DatabaseError, IntegrityError, transaction
 
 from tabby.app.models import Config, User, hash_token
 
@@ -122,3 +122,24 @@ class TestConfig:
         c.delete()
         user.refresh_from_db()
         assert user.active_config is None
+
+
+@pytest.mark.django_db
+class TestRotateToken:
+    """Rotation works on a row loaded earlier: it must not write back stale
+    values or bring back a deleted user."""
+
+    def test_rotates_and_keeps_concurrent_deactivation(self, user):
+        stale = User.objects.get(pk=user.pk)
+        User.objects.filter(pk=user.pk).update(is_active=False)
+        token = stale.rotate_token()
+        user.refresh_from_db()
+        assert user.is_active is False
+        assert user.config_sync_token_hash == hash_token(token)
+
+    def test_does_not_recreate_deleted_user(self, user):
+        stale = User.objects.get(pk=user.pk)
+        user.delete()
+        with pytest.raises(DatabaseError), transaction.atomic():
+            stale.rotate_token()
+        assert not User.objects.filter(username="alice").exists()

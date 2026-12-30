@@ -48,6 +48,13 @@ class User(AbstractUser):
         self._just_generated_token = token
         return token
 
+    def rotate_token(self) -> str:
+        """Replace the token in the database, touching nothing else: a full
+        save would undo a deactivation or deletion made in the meantime."""
+        token = self.set_new_token()
+        self.save(update_fields=["config_sync_token_hash", "modified_at"])
+        return token
+
     def save(self, *args, **kwargs):
         if not self.config_sync_token_hash:
             self.set_new_token()

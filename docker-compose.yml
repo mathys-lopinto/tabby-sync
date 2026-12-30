@@ -52,7 +52,7 @@ services:
         logging: *default-logging
 
     caddy:
-        image: caddy:2.11.2-alpine
+        image: caddy:2.11.9-alpine
         restart: unless-stopped
         depends_on:
             tabby:

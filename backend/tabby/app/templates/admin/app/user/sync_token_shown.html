@@ -14,7 +14,6 @@
 {% endblock %}
 
 {% block content %}
-{% if token %}
     <div style="max-width: 860px; margin: 2em auto; padding: 1.5em 2em;
                 border: 2px solid #b94a48; border-radius: 6px;
                 background: #fff4f4;">
@@ -41,8 +40,8 @@
         </div>
 
         <p style="font-size: 13px; color: #666; margin-bottom: 1.2em;">
-            Reloading this page will discard the token. The hash stored in
-            the database cannot be turned back into the cleartext.
+            This token is not stored anywhere in clear text: only its hash
+            is kept. Do not reload this page: the form would be sent again.
         </p>
 
         <p>
@@ -54,22 +53,5 @@
             </a>
         </p>
     </div>
-{% else %}
-    <div style="max-width: 860px; margin: 2em auto; padding: 1.5em 2em;
-                border: 1px solid #aaa; border-radius: 6px;
-                background: #fafafa;">
-        <h1 style="margin-top: 0;">Token no longer available</h1>
-        <p>
-            The cleartext token for <em>{{ user_obj.username }}</em> is only
-            displayed once, right after generation. If you missed it, go back
-            to the user page and click
-            <strong>Regenerate sync token</strong> to issue a new one.
-        </p>
-        <p>
-            <a class="button" href="{% url 'admin:app_user_change' user_obj.pk %}">
-                Back to user
-            </a>
-        </p>
-    </div>
-{% endif %}
+
 {% endblock %}

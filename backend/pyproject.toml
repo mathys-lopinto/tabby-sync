@@ -45,7 +45,7 @@ ignore = [
 quote-style = "double"
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "tabby.settings"
+DJANGO_SETTINGS_MODULE = "tabby.settings_test"
 python_files = ["test_*.py"]
 addopts = [
     "-ra",
@@ -59,6 +59,7 @@ addopts = [
 source = ["tabby"]
 omit = [
     "tabby/settings.py",
+    "tabby/settings_test.py",
     "tabby/wsgi.py",
     "tabby/app/migrations/*",
     "tabby/app/tests/*",

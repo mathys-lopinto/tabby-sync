@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -16,8 +17,19 @@ def _env_bool(name, default=False):
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "django-insecure")
 DEBUG = _env_bool("DEBUG", False)
+
+# Placeholder values from older docs and .env.example. Refuse them outside
+# DEBUG so a deployment cannot run with a publicly known key.
+_PLACEHOLDER_SECRET_KEYS = {"", "django-insecure", "change-me", "changeme"}
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "").strip()
+if SECRET_KEY in _PLACEHOLDER_SECRET_KEYS:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY is missing or still set to a placeholder. "
+            "Generate one with `openssl rand -hex 32` and set it in .env."
+        )
+    SECRET_KEY = "django-insecure"
 
 ALLOWED_HOSTS = ["*"]
 USE_X_FORWARDED_HOST = True
@@ -84,7 +96,18 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = "app.User"
 
-REST_FRAMEWORK = {"DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",)}
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
+    # The API is for sync tokens (set on request.user by TokenMiddleware,
+    # which SessionAuthentication picks up) and admin sessions. DRF's
+    # default BasicAuthentication would also accept account passwords,
+    # with no attempt limit: leave it out.
+    "DEFAULT_AUTHENTICATION_CLASSES": ("rest_framework.authentication.SessionAuthentication",),
+}
+
+# Keep admin messages (which can carry a freshly generated sync token)
+# server-side instead of in a client-side cookie.
+MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

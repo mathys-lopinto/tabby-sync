@@ -1,5 +1,6 @@
+from django.utils import timezone
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.mixins import RetrieveModelMixin, UpdateModelMixin
 from rest_framework.viewsets import GenericViewSet
 
@@ -37,6 +38,23 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_config_sync_token(self, obj):
         return None
+
+    def update(self, instance, validated_data):
+        # Write only the fields the client may change, and only while the
+        # account is still active with the same token. A plain save() would
+        # write back the whole row as loaded at the start of the request,
+        # undoing a token rotation, deactivation or deletion made meanwhile.
+        changes = {**validated_data, "modified_at": timezone.now()}
+        updated = User.objects.filter(
+            pk=instance.pk,
+            is_active=True,
+            config_sync_token_hash=instance.config_sync_token_hash,
+        ).update(**changes)
+        if not updated:
+            raise NotAuthenticated()
+        for field, value in changes.items():
+            setattr(instance, field, value)
+        return instance
 
 
 class UserViewSet(RetrieveModelMixin, UpdateModelMixin, GenericViewSet):

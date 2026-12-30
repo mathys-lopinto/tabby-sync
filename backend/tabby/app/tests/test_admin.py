@@ -1,9 +1,9 @@
 import re
-from unittest.mock import MagicMock
 
 import pytest
 from django.contrib import admin
-from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.auth.models import Permission
+from django.contrib.sessions.models import Session
 
 from tabby.app.admin import SyncUserAdmin
 from tabby.app.models import Config, User, hash_token
@@ -39,180 +39,275 @@ class TestSyncUserAdminRegistration:
         assert "regenerate_token" in ma.actions
 
 
-def _make_request_with_messages():
-    request = MagicMock()
-    request._messages = FallbackStorage(request)
-    return request
+TOKEN_RE = re.compile(r'value="([0-9a-f]{128})"')
+
+
+def _tokens_in(response):
+    return TOKEN_RE.findall(response.content.decode())
+
+
+def _cleartext_in_sessions(token):
+    return any(token in str(s.get_decoded()) for s in Session.objects.all())
+
+
+@pytest.fixture
+def superuser(db):
+    return User.objects.create_superuser(username="root", password="s3cret!", email="r@x")
+
+
+@pytest.fixture
+def admin_client(client, superuser):
+    client.force_login(superuser)
+    return client
 
 
 @pytest.mark.django_db
-class TestSyncUserAdminTokenFlows:
-    def test_save_model_stashes_token_in_session_for_new_user(self):
-        ma = admin.site._registry[User]
-        request = _make_request_with_messages()
-        request.session = {}
-        new_user = User(username="charlie")
-        ma.save_model(request, new_user, form=None, change=False)
+class TestTokenDisplay:
+    """New tokens are rendered once in the response and never stored in
+    clear text server-side (sessions end up in database dumps)."""
 
-        assert new_user._just_generated_token
-        assert request.session[f"sync_token_{new_user.pk}"] == new_user._just_generated_token
-        assert request.session["sync_token_pk_to_show"] == new_user.pk
-
-    def test_save_model_silent_when_no_token_generated(self, user):
-        ma = admin.site._registry[User]
-        request = _make_request_with_messages()
-        request.session = {}
-        del user._just_generated_token
-        user.email = "alice@example.com"
-        ma.save_model(request, user, form=None, change=True)
-
-        assert "sync_token_pk_to_show" not in request.session
-
-    def test_regenerate_action_replaces_hash_and_surfaces_token(self, user):
-        ma = admin.site._registry[User]
-        original_hash = user.config_sync_token_hash
-        request = _make_request_with_messages()
-
-        ma.regenerate_token(request, User.objects.filter(pk=user.pk))
-
+    def test_regenerate_shows_token_once_without_storing_it(self, admin_client, user):
+        r = admin_client.post(f"/admin/app/user/{user.pk}/regenerate-token/")
+        assert r.status_code == 200
+        [token] = _tokens_in(r)
         user.refresh_from_db()
-        assert user.config_sync_token_hash != original_hash
-        msgs = [str(m) for m in request._messages]
-        assert any("New sync token for alice" in m for m in msgs)
-        # The displayed token must hash back to the new stored value.
-        token = next(m for m in msgs if "New sync token" in m).split(": ", 1)[1]
         assert hash_token(token) == user.config_sync_token_hash
+        assert not _cleartext_in_sessions(token)
 
+    def test_regenerate_returns_404_for_unknown_user(self, admin_client):
+        assert admin_client.post("/admin/app/user/99999/regenerate-token/").status_code == 404
 
-@pytest.mark.django_db
-class TestChangeFormRegenerateButton:
-    """The per-user edit page has a 'Regenerate sync token' button that
-    POSTs to a dedicated URL and redirects back to the edit page."""
-
-    def _admin_client(self, client):
-        superuser = User.objects.create_superuser(username="root", password="s3cret!", email="r@x")
-        client.force_login(superuser)
-        return client, superuser
-
-    def test_regenerate_url_rotates_token_and_redirects_to_display(self, client, user):
-        c, _ = self._admin_client(client)
-        original_hash = user.config_sync_token_hash
-
-        r = c.post(f"/admin/app/user/{user.pk}/regenerate-token/")
-        assert r.status_code == 302
-        assert r.url == f"/admin/app/user/{user.pk}/sync-token-shown/"
-
-        user.refresh_from_db()
-        assert user.config_sync_token_hash != original_hash
-
-    def test_token_display_page_shows_new_token(self, client, user):
-        c, _ = self._admin_client(client)
-        r = c.post(
-            f"/admin/app/user/{user.pk}/regenerate-token/",
-            follow=True,
-        )
-        content = r.content.decode()
-        assert user.username in content
-        assert 'id="sync-token"' in content
-        # The token is rendered into the input value attribute. Parse
-        # and hash-check instead of string-matching the full 128 chars.
-        match = re.search(r'id="sync-token"[^>]*value="([0-9a-f]{128})"', content)
-        assert match, "token input with 128-hex value not found"
-        user.refresh_from_db()
-        assert hash_token(match.group(1)) == user.config_sync_token_hash
-
-    def test_token_display_page_popped_on_second_load(self, client, user):
-        c, _ = self._admin_client(client)
-        c.post(f"/admin/app/user/{user.pk}/regenerate-token/")
-
-        first = c.get(f"/admin/app/user/{user.pk}/sync-token-shown/")
-        second = c.get(f"/admin/app/user/{user.pk}/sync-token-shown/")
-
-        assert 'id="sync-token"' in first.content.decode()
-        # Second load shows the fallback "Token no longer available".
-        assert b"Token no longer available" in second.content
-
-    def test_regenerate_url_requires_staff(self, client, user):
-        # No login: admin_view should redirect to the login page.
-        r = client.post(f"/admin/app/user/{user.pk}/regenerate-token/")
-        assert r.status_code == 302
-        assert "/login" in r.url
-
-    def test_regenerate_url_returns_404_for_unknown_user(self, client):
-        c, _ = self._admin_client(client)
-        r = c.post("/admin/app/user/99999/regenerate-token/")
-        assert r.status_code == 404
-
-    def test_token_display_url_returns_404_for_unknown_user(self, client):
-        c, _ = self._admin_client(client)
-        r = c.get("/admin/app/user/99999/sync-token-shown/")
-        assert r.status_code == 404
-
-    def test_add_user_redirects_to_token_display(self, client):
-        c, _ = self._admin_client(client)
-        r = c.post(
+    @pytest.mark.parametrize("button", ["_save", "_continue", "_addanother"])
+    def test_add_user_shows_token(self, admin_client, button):
+        r = admin_client.post(
             "/admin/app/user/add/",
             data={
                 "username": "charlie",
                 "password1": "S3cret!pwd",
                 "password2": "S3cret!pwd",
                 "usable_password": "true",
-                "_save": "Save",
+                button: "1",
             },
         )
-        assert r.status_code == 302
-        assert "/sync-token-shown/" in r.url
+        assert r.status_code == 200
+        [token] = _tokens_in(r)
         new_user = User.objects.get(username="charlie")
-        assert new_user.config_sync_token_hash
+        assert hash_token(token) == new_user.config_sync_token_hash
+        assert not _cleartext_in_sessions(token)
 
-    def test_response_add_falls_back_when_session_key_missing(self, user):
-        """Defense-in-depth: if save_model was somehow bypassed and no
-        token was stashed, response_add must not crash and should
-        delegate to the parent."""
-        ma = admin.site._registry[User]
-        request = _make_request_with_messages()
-        request.session = {}
-        request.user = user  # any authenticated staff stand-in
-
-        # The parent's response_add looks up reverse("admin:app_user_change");
-        # we only care that no exception is raised and that it does not
-        # redirect to our display URL.
-        try:
-            response = ma.response_add(request, user)
-        except Exception:
-            response = None
-
-        if response is not None:
-            assert "/sync-token-shown/" not in getattr(response, "url", "")
-
-    def test_add_user_with_continue_editing_does_not_redirect_to_display(self, client):
-        # "Save and continue editing" keeps the normal flow: session key
-        # is still consumed, user lands on the token display before the
-        # edit form. Assert the redirect does go through our display.
-        c, _ = self._admin_client(client)
-        r = c.post(
-            "/admin/app/user/add/",
+    def test_saving_user_without_token_shows_the_generated_one(self, admin_client):
+        legacy = User.objects.create(username="legacy")
+        User.objects.filter(pk=legacy.pk).update(config_sync_token_hash="")
+        r = admin_client.post(
+            f"/admin/app/user/{legacy.pk}/change/",
             data={
-                "username": "dana",
-                "password1": "S3cret!pwd",
-                "password2": "S3cret!pwd",
-                "usable_password": "true",
-                "_continue": "Save and continue editing",
+                "username": "legacy",
+                "is_active": "on",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+            },
+        )
+        assert r.status_code == 200, r.content[:500]
+        [token] = _tokens_in(r)
+        legacy.refresh_from_db()
+        assert hash_token(token) == legacy.config_sync_token_hash
+        assert not _cleartext_in_sessions(token)
+
+    def test_regular_change_keeps_normal_redirect(self, admin_client, user):
+        r = admin_client.post(
+            f"/admin/app/user/{user.pk}/change/",
+            data={
+                "username": "alice",
+                "is_active": "on",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
             },
         )
         assert r.status_code == 302
-        assert "/sync-token-shown/" in r.url
 
-    def test_button_rendered_on_change_form(self, client, user):
-        c, _ = self._admin_client(client)
-        r = c.get(f"/admin/app/user/{user.pk}/change/")
+    def test_bulk_action_lists_tokens_without_storing_them(self, admin_client, user, other_user):
+        r = admin_client.post(
+            "/admin/app/user/",
+            {"action": "regenerate_token", "_selected_action": [user.pk, other_user.pk]},
+        )
+        assert r.status_code == 200
+        tokens = _tokens_in(r)
+        assert len(tokens) == 2
+        user.refresh_from_db()
+        other_user.refresh_from_db()
+        assert {hash_token(t) for t in tokens} == {
+            user.config_sync_token_hash,
+            other_user.config_sync_token_hash,
+        }
+        assert not any(_cleartext_in_sessions(t) for t in tokens)
+        assert "messages" not in r.cookies
+
+    def test_button_rendered_on_change_form(self, admin_client, user):
+        r = admin_client.get(f"/admin/app/user/{user.pk}/change/")
         assert r.status_code == 200
         assert f"/admin/app/user/{user.pk}/regenerate-token/" in r.content.decode()
         assert b"Regenerate sync token" in r.content
 
-    def test_button_absent_on_add_form(self, client):
-        c, _ = self._admin_client(client)
-        r = c.get("/admin/app/user/add/")
+    def test_button_absent_on_add_form(self, admin_client):
+        r = admin_client.get("/admin/app/user/add/")
         assert r.status_code == 200
         # No `original` in context on the add form, so no button.
         assert b"Regenerate sync token" not in r.content
+
+    def test_regenerate_url_requires_staff(self, client, user):
+        r = client.post(f"/admin/app/user/{user.pk}/regenerate-token/")
+        assert r.status_code == 302
+        assert "/login" in r.url
+
+    def test_regenerate_rejects_get(self, admin_client, user):
+        original = user.config_sync_token_hash
+        assert admin_client.get(f"/admin/app/user/{user.pk}/regenerate-token/").status_code == 405
+        user.refresh_from_db()
+        assert user.config_sync_token_hash == original
+
+    def test_regenerate_requires_csrf_token(self, superuser, user):
+        from django.test import Client
+
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(superuser)
+        assert c.post(f"/admin/app/user/{user.pk}/regenerate-token/").status_code == 403
+
+
+@pytest.mark.django_db
+class TestLimitedStaff:
+    """Staff with partial permissions must not reach superusers: not their
+    token, password, flags or configs, and not superuser rights for
+    themselves. Superuser-only setups see no difference."""
+
+    def _staff(self, client, *perms):
+        staff = User.objects.create_user(username="intern", password="x", is_staff=True)
+        for codename in perms:
+            staff.user_permissions.add(Permission.objects.get(codename=codename))
+        client.force_login(staff)
+        return staff
+
+    def test_staff_without_permissions_cannot_regenerate(self, client, user):
+        self._staff(client)
+        original = user.config_sync_token_hash
+        assert client.post(f"/admin/app/user/{user.pk}/regenerate-token/").status_code == 403
+        user.refresh_from_db()
+        assert user.config_sync_token_hash == original
+
+    def test_view_only_staff_cannot_regenerate_or_run_action(self, client, user):
+        self._staff(client, "view_user")
+        original = user.config_sync_token_hash
+        assert client.post(f"/admin/app/user/{user.pk}/regenerate-token/").status_code == 403
+        r = client.post(
+            "/admin/app/user/",
+            {"action": "regenerate_token", "_selected_action": [user.pk]},
+            follow=True,
+        )
+        assert not _tokens_in(r)
+        user.refresh_from_db()
+        assert user.config_sync_token_hash == original
+
+    def test_change_user_staff_manages_regular_user_token(self, client, user):
+        self._staff(client, "view_user", "change_user")
+        r = client.post(f"/admin/app/user/{user.pk}/regenerate-token/")
+        [token] = _tokens_in(r)
+        user.refresh_from_db()
+        assert hash_token(token) == user.config_sync_token_hash
+
+    def test_change_user_staff_cannot_take_superuser_token(self, client, superuser):
+        self._staff(client, "view_user", "change_user")
+        original = superuser.config_sync_token_hash
+        assert client.post(f"/admin/app/user/{superuser.pk}/regenerate-token/").status_code == 403
+        r = client.post(
+            "/admin/app/user/",
+            {"action": "regenerate_token", "_selected_action": [superuser.pk]},
+            follow=True,
+        )
+        assert not _tokens_in(r)
+        assert "only a superuser" in r.content.decode()
+        superuser.refresh_from_db()
+        assert superuser.config_sync_token_hash == original
+
+    def test_change_user_staff_cannot_reset_superuser_password(self, client, superuser):
+        self._staff(client, "view_user", "change_user")
+        r = client.post(
+            f"/admin/app/user/{superuser.pk}/password/",
+            {"password1": "Pwn3d-passw0rd!", "password2": "Pwn3d-passw0rd!"},
+        )
+        assert r.status_code == 403
+        superuser.refresh_from_db()
+        assert superuser.check_password("s3cret!")
+
+    def test_change_user_staff_cannot_edit_or_delete_superuser(self, client, superuser):
+        self._staff(client, "view_user", "change_user", "delete_user")
+        client.post(
+            f"/admin/app/user/{superuser.pk}/change/",
+            {
+                "username": "renamed",
+                "is_active": "",
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+            },
+        )
+        assert (
+            client.post(f"/admin/app/user/{superuser.pk}/delete/", {"post": "yes"}).status_code
+            == 403
+        )
+        superuser.refresh_from_db()
+        assert superuser.username == "root"
+        assert superuser.is_active
+
+    def test_change_user_staff_cannot_promote_themselves(self, client):
+        staff = self._staff(client, "view_user", "change_user")
+        client.post(
+            f"/admin/app/user/{staff.pk}/change/",
+            {
+                "username": "intern",
+                "is_active": "on",
+                "is_staff": "on",
+                "is_superuser": "on",
+                "user_permissions": [Permission.objects.get(codename="delete_user").pk],
+                "date_joined_0": "2026-01-01",
+                "date_joined_1": "00:00:00",
+            },
+        )
+        staff.refresh_from_db()
+        assert staff.is_superuser is False
+        assert not staff.user_permissions.filter(codename="delete_user").exists()
+
+    def test_superuser_keeps_full_control(self, admin_client, superuser):
+        other = User.objects.create_superuser(username="root2", password="x", email="r2@x")
+        original = other.config_sync_token_hash
+        assert admin_client.post(f"/admin/app/user/{other.pk}/regenerate-token/").status_code == 200
+        other.refresh_from_db()
+        assert other.config_sync_token_hash != original
+        r = admin_client.get(f"/admin/app/user/{other.pk}/change/")
+        assert b'name="is_superuser"' in r.content
+
+    def test_config_staff_cannot_see_superuser_configs(self, client, superuser, user):
+        Config.objects.create(user=superuser, name="root-prod", content='{"ssh":"secret"}')
+        regular = Config.objects.create(user=user, name="alice-laptop")
+        self._staff(client, "view_config", "change_config", "add_config")
+        listing = client.get("/admin/app/config/").content.decode()
+        assert "root-prod" not in listing
+        assert "alice-laptop" in listing
+        su_cfg = Config.objects.get(name="root-prod")
+        assert client.get(f"/admin/app/config/{su_cfg.pk}/change/").status_code in (302, 404)
+        # Regular configs stay manageable, but cannot be moved to another account.
+        r = client.get(f"/admin/app/config/{regular.pk}/change/")
+        assert r.status_code == 200
+        assert b'name="user"' not in r.content
+
+    def test_config_staff_cannot_create_config_for_superuser(self, client, superuser, user):
+        self._staff(client, "view_config", "add_config")
+        form = {"content": "{}", "last_used_with_version": "1.0"}
+        client.post("/admin/app/config/add/", {**form, "user": superuser.pk, "name": "planted"})
+        assert not Config.objects.filter(name="planted").exists()
+        # Positive control: the same form works for a regular user.
+        client.post("/admin/app/config/add/", {**form, "user": user.pk, "name": "allowed"})
+        assert Config.objects.filter(name="allowed", user=user).exists()
+
+    def test_superuser_sees_every_config(self, admin_client, superuser, user):
+        Config.objects.create(user=superuser, name="root-prod")
+        Config.objects.create(user=user, name="alice-laptop")
+        listing = admin_client.get("/admin/app/config/").content.decode()
+        assert "root-prod" in listing and "alice-laptop" in listing

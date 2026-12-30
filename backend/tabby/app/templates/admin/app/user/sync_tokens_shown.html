@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}New sync tokens{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{% url 'admin:app_user_changelist' %}">Users</a>
+    &rsaquo; New sync tokens
+</div>
+{% endblock %}
+
+{% block content %}
+    <div style="max-width: 960px; margin: 2em auto; padding: 1.5em 2em;
+                border: 2px solid #b94a48; border-radius: 6px;
+                background: #fff4f4;">
+        <h1 style="margin-top: 0; color: #b94a48;">New sync tokens</h1>
+        <p style="font-size: 15px; line-height: 1.5;">
+            Copy these tokens now. They will not be shown again: only their
+            hashes are kept. The previous tokens no longer work.
+        </p>
+        <table style="width: 100%;">
+            <thead><tr><th>User</th><th>Token</th></tr></thead>
+            <tbody>
+            {% for user, token in rotated %}
+                <tr>
+                    <td>{{ user.username }}</td>
+                    <td><input class="sync-token" type="text" readonly value="{{ token }}"
+                               onclick="this.select()"
+                               style="width: 100%; font-family: monospace; font-size: 12px;"></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p style="margin-top: 1.2em;">
+            <a class="button" href="{% url 'admin:app_user_changelist' %}">Back to users list</a>
+        </p>
+    </div>
+{% endblock %}
